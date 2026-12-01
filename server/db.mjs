@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS users (
@@ -102,6 +102,27 @@ CREATE TABLE IF NOT EXISTS ai_chat_history (
 `
 
 /**
+ * v6：工时每日提醒（前端轻量状态上报，不进同步协议）。
+ * - 每用户一行：enabled 为自愿开通开关；status_date/filled/is_workday 为前端最近一次
+ *   上报的「某日是否已录工时」（过期即视为未录，由提醒脚本判定）
+ * - rest_days：前端上报的未来休息日（周末+法定节假日，含调休口径）JSON 数组，
+ *   供脚本在用户当天没开过工作台时也能跳过节假日
+ * - last_notified_date：当天已提醒过则不重复
+ */
+const SCHEMA_V6 = `
+CREATE TABLE IF NOT EXISTS timesheet_reminders (
+  username           TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
+  enabled            INTEGER NOT NULL DEFAULT 0,
+  status_date        TEXT,
+  filled             INTEGER,
+  is_workday         INTEGER,
+  rest_days          TEXT NOT NULL DEFAULT '[]',
+  updated_at         TEXT NOT NULL,
+  last_notified_date TEXT
+);
+`
+
+/**
  * 打开（或创建）数据库并应用 schema。
  * @param {string} file 数据库文件路径
  * @returns {import('node:sqlite').DatabaseSync}
@@ -125,6 +146,7 @@ const MIGRATION_STEPS = [
   { version: 3, sql: SCHEMA_V3 },
   { version: 4, sql: SCHEMA_V4 },
   { version: 5, sql: SCHEMA_V5 },
+  { version: 6, sql: SCHEMA_V6 },
 ]
 
 function migrate(db) {

@@ -449,3 +449,65 @@ export function saveOverrides(monthKey: string, ov: TimesheetOverrides): void {
     /* 存储满/禁用：静默，UI 层不依赖它也能用 */
   }
 }
+
+/** 自动推导开关（按月存储）：Record<yyyy-MM, boolean>，缺省开 */
+const AUTO_DERIVES_KEY = 'dev-workbench:timesheet-auto-derives'
+/** 旧版全局开关键（单值），迁移用 */
+const LEGACY_AUTO_DERIVE_KEY = 'dev-workbench:timesheet-auto-derive'
+
+/** 读取各月自动推导开关状态；旧版全局关过的值迁移到当前月（其余月份缺省开） */
+export function loadAutoDerives(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(AUTO_DERIVES_KEY)
+    const map = raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+    // 一次性迁移：旧全局键若为关，只把它落到「迁移时的当前月」，历史月份保持开
+    if (localStorage.getItem(LEGACY_AUTO_DERIVE_KEY) === '0') {
+      const nowKey = new Date().toISOString().slice(0, 7)
+      if (!(nowKey in map)) map[nowKey] = false
+      localStorage.removeItem(LEGACY_AUTO_DERIVE_KEY)
+      localStorage.setItem(AUTO_DERIVES_KEY, JSON.stringify(map))
+    }
+    return map
+  } catch {
+    return {}
+  }
+}
+
+/** 写入某月自动推导开关 */
+export function saveAutoDerive(monthKey: string, on: boolean): void {
+  try {
+    const map = loadAutoDerives()
+    if (on) delete map[monthKey]
+    else map[monthKey] = false
+    localStorage.setItem(AUTO_DERIVES_KEY, JSON.stringify(map))
+  } catch {
+    /* 静默 */
+  }
+}
+
+/** 某月自动推导是否开启（缺省开） */
+export function autoDeriveOn(map: Record<string, boolean>, monthKey: string): boolean {
+  return map[monthKey] !== false
+}
+
+/**
+ * 某日是否算「已录工时」（每日提醒口径，用户 2026-12-01 定）：
+ * 有任意工作条目（手动 / 待办 / 归属，不看自动推导开关），或标记休全天；只有休半天不算。
+ */
+export function isDayFilled(day: TimesheetDay | undefined, vacationFull: boolean): boolean {
+  if (vacationFull) return true
+  return !!day && day.entries.some((e) => e.source !== 'rest')
+}
+
+/** 从 from 起 days 天内的休息日（周末 + 法定节假日，调休上班日不算），供服务端提醒脚本跳过 */
+export function listRestDays(from: string, days: number): string[] {
+  const out: string[] = []
+  const d = parseISO(`${from}T00:00:00`)
+  for (let i = 0; i < days; i++) {
+    const date = format(d, 'yyyy-MM-dd')
+    const t = dayTypeOf(date)
+    if (t === 'weekend' || t === 'holiday') out.push(date)
+    d.setDate(d.getDate() + 1)
+  }
+  return out
+}

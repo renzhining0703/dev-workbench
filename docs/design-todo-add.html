@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>添加待办 · 三入口统一设计稿</title>
+<style>
+  :root {
+    --wb-bg: #0C1310;
+    --wb-bg-2: #0A100D;
+    --wb-surface: #111A16;
+    --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9;
+    --wb-ink-2: #A5AFA9;
+    --wb-ink-3: #6E7A73;
+    --wb-brand-900: #0A1712;
+    --wb-brand-700: #123527;
+    --wb-brand-600: #2A7056;
+    --wb-brand-500: #35836A;
+    --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441;
+    --wb-line: #22302A;
+    --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E;
+    --wb-danger-soft: #3A231E;
+    --wb-success: #5BBF8A;
+    --wb-warn: #D9B36A;
+    --wb-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--wb-bg); color: var(--wb-ink);
+    font-family: var(--wb-font);
+    padding: 40px 24px 80px; max-width: 1080px; margin: 0 auto;
+    line-height: 1.6;
+  }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--wb-ink-3); margin-bottom: 36px; }
+  h2 { font-size: 17px; font-weight: 700; margin: 44px 0 14px; padding-left: 10px; border-left: 3px solid var(--wb-brand-500); }
+  h2 .no { color: var(--wb-brand-400); margin-right: 8px; font-size: 14px; }
+  p.desc { font-size: 13.5px; color: var(--wb-ink-2); margin-bottom: 16px; }
+
+  .entries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .entry { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px; padding: 16px; }
+  .entry .where { font-size: 11px; color: var(--wb-brand-400); font-weight: 600; margin-bottom: 6px; letter-spacing: .04em; }
+  .entry b { display: block; font-size: 13.5px; margin-bottom: 6px; }
+  .entry span { font-size: 12.5px; color: var(--wb-ink-2); }
+  .entry code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ba .col { border-radius: 12px; padding: 16px; border: 1px solid var(--wb-line); background: var(--wb-surface); }
+  .ba .col.after { border-color: var(--wb-brand-600); }
+  .ba .label { font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+  .ba .before .label { color: var(--wb-danger); }
+  .ba .after .label { color: var(--wb-success); }
+  .ba .note { font-size: 11.5px; color: var(--wb-ink-3); margin-top: 10px; }
+
+  /* ============ 添加行 mock ============ */
+  .addbar { display: flex; align-items: center; gap: 8px; }
+  .inp {
+    flex: 1; min-width: 0; height: 38px;
+    background: var(--wb-surface); border: 1px solid var(--wb-line-2); border-radius: 10px;
+    padding: 0 12px; font-size: 13px; color: var(--wb-ink);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .inp input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--wb-ink); font-size: 13px; }
+  .inp input::placeholder { color: var(--wb-ink-3); }
+  .inp.focus { border-color: var(--wb-brand-500); box-shadow: 0 0 0 3px rgba(42,112,86,.13); }
+  .inp .plus { width: 15px; height: 15px; color: var(--wb-ink-3); flex-shrink: 0; }
+  .chip {
+    height: 38px; padding: 0 12px; border-radius: 10px; font-size: 12.5px; font-weight: 500;
+    border: 1px solid var(--wb-line); background: var(--wb-surface);
+    color: var(--wb-ink-2); display: inline-flex; align-items: center; gap: 6px;
+    white-space: nowrap; flex-shrink: 0;
+  }
+  .chip.active { border-color: var(--wb-brand-500); background: rgba(53,131,106,.14); color: var(--wb-ink); font-weight: 600; }
+  .chip .ic { font-size: 11px; opacity: .7; }
+  .chip.ro { cursor: default; }
+  .btn-add {
+    height: 38px; padding: 0 16px; border-radius: 10px; border: none;
+    background: var(--wb-brand-500); color: #EDF1EA;
+    font-size: 12.5px; font-weight: 600; flex-shrink: 0;
+  }
+  .btn-ghost {
+    height: 38px; padding: 0 14px; border-radius: 10px;
+    border: 1px solid var(--wb-line); background: transparent;
+    color: var(--wb-ink-2); font-size: 12.5px;
+  }
+  .inp-old {
+    flex: 1; min-width: 0; height: 38px;
+    background: var(--wb-surface); border: 1px solid var(--wb-line-2); border-radius: 10px;
+    padding: 0 12px; font-size: 13px;
+    display: flex; align-items: center; color: var(--wb-ink-3);
+  }
+
+  /* ============ 弹框 mock ============ */
+  .modal { width: 420px; max-width: 100%; background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,.45); overflow: hidden; }
+  .modal-head { padding: 16px 20px 12px; font-size: 15px; font-weight: 700; }
+  .modal-body { padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .fld label { display: block; font-size: 12px; font-weight: 500; color: var(--wb-ink-2); margin-bottom: 6px; }
+  .req-box { padding: 9px 12px; border-radius: 10px; background: var(--wb-surface-2); font-size: 13px; color: var(--wb-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hint { display: flex; gap: 8px; padding: 9px 11px; border-radius: 9px; font-size: 12px; line-height: 1.6; background: var(--wb-surface-2); color: var(--wb-ink-2); border: 1px solid var(--wb-line); }
+  .hint.warn { background: var(--wb-warn-soft); color: var(--wb-warn); border-color: transparent; }
+  .prio-group { display: flex; gap: 6px; }
+  .prio-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--wb-line); background: var(--wb-surface);
+    color: var(--wb-ink-2);
+  }
+  .prio-btn.active { border-color: var(--wb-brand-500); background: rgba(42,112,86,.12); color: var(--wb-ink); font-weight: 600; }
+  .prio-btn .dot { width: 7px; height: 7px; border-radius: 999px; }
+  .dot.low { background: var(--wb-ink-3); }
+  .dot.normal { background: var(--wb-brand-500); }
+  .dot.high { background: var(--wb-danger); }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+  .err { font-size: 12px; color: var(--wb-danger); margin-top: 8px; }
+  .datebox-old {
+    height: 38px; border: 1px solid var(--wb-line-2); border-radius: 10px; background: var(--wb-surface);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+    font-size: 13px; color: var(--wb-ink);
+  }
+  .datebox-old .native { font-size: 10.5px; color: var(--wb-ink-3); border: 1px dashed var(--wb-line-2); border-radius: 6px; padding: 2px 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--wb-surface); border-radius: 12px; overflow: hidden; border: 1px solid var(--wb-line); }
+  th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); border-bottom: 1px solid var(--wb-line); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--wb-line); color: var(--wb-ink-2); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td b { color: var(--wb-ink); font-weight: 600; }
+  td code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  pre {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line); border-radius: 12px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.7;
+    overflow-x: auto; font-family: 'JetBrains Mono', Menlo, monospace;
+    color: var(--wb-ink-2); white-space: pre;
+  }
+  pre .c { color: var(--wb-ink-3); }
+  pre .k { color: var(--wb-brand-400); }
+  pre .v { color: var(--wb-accent); }
+  .note { font-size: 12.5px; color: var(--wb-ink-3); margin-top: 10px; }
+  @media (max-width: 760px) { .entries, .ba { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>添加待办 · 三入口统一设计稿</h1>
+<div class="meta">适用：首页 TodoPanel 添加行 + 待办页 TodoView 添加行 + 需求「+ 待办」弹框（AddTodoModal）· 暗色主题 · 2026-12-01</div>
+
+<h2><span class="no">01</span>入口盘点与问题</h2>
+<div class="entries">
+  <div class="entry">
+    <div class="where">入口 ① 首页 · 今日待办卡</div>
+    <b>添加行固定加到「今天」，但用户看不见</b>
+    <span><code>TodoPanel</code> 的 <code>wb-add-row</code> 只有输入框 + 添加按钮，提交目标永远是今天——日期语义只存在于代码里，没有视觉锚点。</span>
+  </div>
+  <div class="entry">
+    <div class="where">入口 ② 待办页 · 日期导航下</div>
+    <b>同款添加行，日期跟着选中日走</b>
+    <span><code>TodoView</code> 同结构，目标日期 = 当前选中日，但只靠 placeholder 文案「添加到 X 的待办…」传达，未输入前容易被忽略。</span>
+  </div>
+  <div class="entry">
+    <div class="where">入口 ③ 需求列表 · 「+ 待办」弹框</div>
+    <b>字段齐全，但日期控件掉队</b>
+    <span><code>AddTodoModal</code> 用原生 <code>input[type=date]</code>，暗色主题下日历图标与弹层是系统样式（白底黑字），与整体设计语言脱节；快捷 chips（今天/明天/下周一）与优先级倒已统一为 <code>wb-prio-btn</code>。</span>
+  </div>
+</div>
+<p class="desc" style="margin-top:14px">核心思路：<b>把「日期」从隐藏语义升级为添加行上的可见 chip</b>，三个入口共用同一控件语言（chip 复用 <code>wb-prio-btn</code> 家族、弹层复用待办页统一后的日历样式）。</p>
+
+<h2><span class="no">02</span>添加行 Before / After（首页 + 待办页共用形态）</h2>
+<div class="ba">
+  <div class="col before">
+    <div class="label">BEFORE · 输入框 + 按钮，日期不可见</div>
+    <div class="addbar">
+      <div class="inp-old">添加一条待办，回车确认…</div>
+      <button class="btn-add">添加</button>
+    </div>
+    <div class="note">首页：加到哪天？看不出来。待办页：只有 placeholder 提示，输入后才出现。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · 输入框 + 日期 chip + 按钮</div>
+    <div class="addbar">
+      <div class="inp">
+        <svg class="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <input placeholder="添加一条待办，回车确认…" />
+      </div>
+      <button class="chip active">今天 <span class="ic">▾</span></button>
+      <button class="btn-add">添加</button>
+    </div>
+    <div class="note">chip 常显当前目标日期；点击打开统一日历弹层（样式见上一份待办日历设计稿 02 节）。</div>
+  </div>
+</div>
+<div class="ba" style="margin-top:14px">
+  <div class="col after">
+    <div class="label">AFTER · 待办页版（chip = 选中日）</div>
+    <div class="addbar">
+      <div class="inp">
+        <svg class="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <input placeholder="添加到 12月10日 的待办…" />
+      </div>
+      <button class="chip active">12月10日 · 周四 <span class="ic">▾</span></button>
+      <button class="btn-add">添加</button>
+    </div>
+    <div class="note">与待办页选中日期双向同步：点 chip 改日期 = 切换列表日期（或仅改提交目标，二选一，见 05 节交互）。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · 首页最小改法（可选降级）</div>
+    <div class="addbar">
+      <div class="inp">
+        <svg class="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <input placeholder="添加一条待办，回车确认…" />
+      </div>
+      <button class="chip active ro" title="首页固定添加到今天，改日期请去待办页">今天 <span class="ic">📌</span></button>
+      <button class="btn-add">添加</button>
+    </div>
+    <div class="note">若不想给首页加弹层：chip 改只读，hover 说明「固定今天」。行为零变化，纯视觉统一。</div>
+  </div>
+</div>
+
+<h2><span class="no">03</span>「+ 待办」弹框 After（AddTodoModal）</h2>
+<div class="modal">
+  <div class="modal-head">添加待办</div>
+  <div class="modal-body">
+    <div class="fld">
+      <label>关联需求</label>
+      <div class="req-box">🔗 REQ-02062 登录接口改造-icare-forms</div>
+    </div>
+    <div class="hint"><span>ⓘ</span><span>该需求已有 2 条关联待办：<b>12-01</b>（已完成） · <b>12-05</b></span></div>
+    <div class="fld">
+      <label>待办内容</label>
+      <div class="inp focus"><input value="开发：登录接口改造" /></div>
+    </div>
+    <div class="fld">
+      <label>日期</label>
+      <div class="addbar">
+        <div class="chip active" style="flex:1; justify-content:flex-start">📅 2026-12-01 <span class="ic">▾</span></div>
+      </div>
+      <div class="prio-group" style="margin-top:8px">
+        <button class="prio-btn active">今天</button>
+        <button class="prio-btn">明天</button>
+        <button class="prio-btn">下周一</button>
+      </div>
+    </div>
+    <div class="fld">
+      <label>优先级</label>
+      <div class="prio-group">
+        <button class="prio-btn"><span class="dot low"></span>低</button>
+        <button class="prio-btn active"><span class="dot normal"></span>普通</button>
+        <button class="prio-btn"><span class="dot high"></span>高</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-ghost">取消</button>
+      <button class="btn-add">添加</button>
+    </div>
+  </div>
+</div>
+<p class="note">弹框改动只有一处核心：原生 <code>input[type=date]</code> → 统一日期 chip + 日历弹层（与添加行同一个控件，弹层样式复用待办日历设计稿）。最小改法：保留原生 input，仅加 <code>color-scheme</code> 修暗色观感（见 06 节 ③）。同日重复校验提示保留（<span style="color:var(--wb-danger)">该日期已有此需求的待办…</span>）。</p>
+
+<h2><span class="no">04</span>状态规范表</h2>
+<table>
+  <tr><th>状态</th><th>视觉</th><th>说明</th></tr>
+  <tr><td><b>添加行 · 输入框</b></td><td>沿用 <code>.wb-input</code>：surface 底 + line-2 描边，focus 品牌描边 + <code>rgba(42,112,86,.13)</code> 光晕；左侧补 15px「+」图标（<code>--wb-ink-3</code>）</td><td>图标提示「此处可输入添加」，与命令面板语言呼应</td></tr>
+  <tr><td><b>日期 chip · 默认</b></td><td>复用 <code>.wb-prio-btn</code> 语法：surface 底 + line 描边 + <code>--wb-ink-2</code> 字；高度与输入框一致（38px）</td><td>三入口同一控件家族</td></tr>
+  <tr><td><b>日期 chip · 目标日</b></td><td>active 态：<code>border: var(--wb-brand-500)</code> + <code>background: rgba(53,131,106,.14)</code> + 600 字重；文案「今天」或「M月d日 · 周X」</td><td>★ 常显，不藏在 placeholder 里</td></tr>
+  <tr><td><b>添加按钮</b></td><td>沿用 <code>.wb-btn-soft</code>（品牌实底），高度统一 38px</td><td>不变</td></tr>
+  <tr><td><b>弹框 · 日期 chip</b></td><td>同上 active 态，占满整行；点击展开日历弹层；快捷 chips（今天/明天/下周一）保留</td><td>替代原生 date input</td></tr>
+  <tr><td><b>弹框 · 优先级</b></td><td>现有 <code>.wb-prio-btn</code> + 三色圆点，不变（已是统一控件）</td><td>不动</td></tr>
+</table>
+
+<h2><span class="no">05</span>交互细节</h2>
+<table>
+  <tr><th>场景</th><th>行为</th></tr>
+  <tr><td><b>首页 chip 点击</b></td><td>打开统一日历弹层（推荐方案）。选非今天提交后：条目进入首页「后续待办」折叠区（<code>futureTodos</code> 现有展示区兜底，不会"凭空消失"），并 toast「已添加到 12月5日」</td></tr>
+  <tr><td><b>待办页 chip 点击</b></td><td>打开同一日历弹层选日期。提交目标跟随 chip；列表是否跟随切换 [我定的]：建议<b>仅改提交目标、不切列表</b>（切列表会把正在看的条目跳走，体验突兀；chip 文案已足够传达）</td></tr>
+  <tr><td><b>回车提交</b></td><td>不变：输入框回车 = 点添加；提交后清空输入框、chip 保持</td></tr>
+  <tr><td><b>弹框 · 弹层选日期</b></td><td>点 chip 展开日历弹层（复用 wb-cal-pop 统一后样式），选完即收起；快捷 chips 与弹层联动（日期相等即 active）</td></tr>
+  <tr><td><b>弹框 · 同日去重</b></td><td>保留现状：<code>dateTaken</code> 时禁用提交 + danger 提示文案</td></tr>
+  <tr><td><b>移动端</b></td><td>添加行允许换行：<code>flex-wrap: wrap</code>，chip 与按钮各占一行尾位；触控目标 ≥38px 已达标</td></tr>
+</table>
+
+<h2><span class="no">06</span>改动点（可直接抄）</h2>
+<pre><span class="c">/* ① 添加行三段式（替换 index.css:1477-1478 的 .wb-add-row） */</span>
+.wb-add-row { <span class="k">display</span>: flex; <span class="k">align-items</span>: center; <span class="k">gap</span>: 8px; <span class="k">margin-bottom</span>: 12px; <span class="k">flex-wrap</span>: wrap; }
+.wb-add-row .wb-input { <span class="k">flex</span>: 1; <span class="k">min-width</span>: 0; }
+.wb-add-row .wb-btn-soft { <span class="k">flex-shrink</span>: 0; <span class="k">white-space</span>: nowrap; <span class="k">min-width</span>: 48px; }
+<span class="c">/* 日期 chip：复用 wb-prio-btn 语法，仅对齐高度 */</span>
+.wb-add-chip {
+  <span class="k">display</span>: inline-flex; <span class="k">align-items</span>: center; <span class="k">gap</span>: 6px;
+  <span class="k">height</span>: 38px; <span class="k">padding</span>: 0 12px; <span class="k">border-radius</span>: 10px;
+  <span class="k">font-size</span>: 12.5px; <span class="k">white-space</span>: nowrap; <span class="k">flex-shrink</span>: 0;
+  <span class="k">border</span>: 1px solid <span class="v">var(--wb-line)</span>; <span class="k">background</span>: <span class="v">var(--wb-surface)</span>;
+  <span class="k">color</span>: <span class="v">var(--wb-ink-2)</span>;
+  <span class="k">transition</span>: border-color .15s, background .15s, color .15s;
+}
+.wb-add-chip:hover { <span class="k">border-color</span>: <span class="v">var(--wb-brand-400)</span>; <span class="k">color</span>: <span class="v">var(--wb-ink)</span>; }
+.wb-add-chip.active {
+  <span class="k">border-color</span>: <span class="v">var(--wb-brand-500)</span>;
+  <span class="k">background</span>: <span class="v">rgba(53, 131, 106, .14)</span>;
+  <span class="k">color</span>: <span class="v">var(--wb-ink)</span>; <span class="k">font-weight</span>: 600;
+}
+
+<span class="c">/* ② 弹框原生 date input 暗色修复（最小改法，一行） */</span>
+html.dark input[<span class="k">type</span>=<span class="v">'date'</span>] { <span class="k">color-scheme</span>: dark; }
+
+<span class="c">// ③ TSX：TodoPanel.tsx:222 与 TodoView.tsx:277 的添加行统一插入日期 chip</span>
+<span class="c">// 推荐抽公共组件（两页共用一份逻辑）：components/TodoAddBar.tsx</span>
+<span class="k">function</span> TodoAddBar({ date, onSubmit, onPickDate, lockDate }: {
+  date: string; <span class="c">// 目标日期 yyyy-MM-dd</span>
+  onPickDate: () => void;      <span class="c">// 打开日历弹层</span>
+  lockDate?: boolean;          <span class="c">// 首页最小改法：只读 chip</span>
+}) { <span class="c">/* 输入框 + chip + 添加按钮，回车提交 */</span> }
+
+<span class="c">// 弹框 AddTodoModal.tsx:143-150：date input → 日期 chip + wb-cal-pop 弹层</span>
+<span class="c">//（最小改法：input 保留，仅加 ② 的 color-scheme）</span></pre>
+
+<p class="note">实施建议分两档 [我定的]：<b>P0（低成本纯视觉）</b>= ①添加行加只读 chip + ②color-scheme，约 20 行；<b>P1（推荐完整版）</b>= 抽 TodoAddBar + 三入口共用日历弹层。P0 可先上，P1 排后续批次。浅色主题零适配（全部走现有变量）。</p>
+
+</body>
+</html>

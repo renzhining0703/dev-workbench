@@ -145,6 +145,8 @@ ssh "$SERVER" "
     pm2 reload dev-workbench-sync --update-env 2>/dev/null || pm2 start ecosystem.config.cjs --only dev-workbench-sync
     # 每日备份 cron 任务：reload 不拉起已退出的 cron 进程，按需 start（已在运行则忽略错误）
     pm2 start ecosystem.config.cjs --only dev-workbench-backup 2>/dev/null || true
+    # 17:30 工时提醒 cron：同上，按需 start
+    pm2 start ecosystem.config.cjs --only dev-workbench-timesheet-remind 2>/dev/null || true
     pm2 save 2>/dev/null || true
   fi
 "

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待办日历 · 与工时样式统一设计稿</title>
+<style>
+  :root {
+    --wb-bg: #0C1310;
+    --wb-bg-2: #0A100D;
+    --wb-surface: #111A16;
+    --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9;
+    --wb-ink-2: #A5AFA9;
+    --wb-ink-3: #6E7A73;
+    --wb-brand-900: #0A1712;
+    --wb-brand-700: #123527;
+    --wb-brand-600: #2A7056;
+    --wb-brand-500: #35836A;
+    --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441;
+    --wb-line: #22302A;
+    --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E;
+    --wb-danger-soft: #3A231E;
+    --wb-success: #5BBF8A;
+    --wb-warn: #D9B36A;
+    --wb-heat-1: #14251D;
+    --wb-heat-2: #1D3A2C;
+    --wb-heat-3: #27563F;
+    --wb-heat-4: #2E7D52;
+    --wb-heat-5: #5BBF8A;
+    --wb-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--wb-bg); color: var(--wb-ink);
+    font-family: var(--wb-font);
+    padding: 40px 24px 80px; max-width: 1080px; margin: 0 auto;
+    line-height: 1.6;
+  }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--wb-ink-3); margin-bottom: 36px; }
+  h2 { font-size: 17px; font-weight: 700; margin: 44px 0 14px; padding-left: 10px; border-left: 3px solid var(--wb-brand-500); }
+  h2 .no { color: var(--wb-brand-400); margin-right: 8px; font-size: 14px; }
+  p.desc { font-size: 13.5px; color: var(--wb-ink-2); margin-bottom: 16px; }
+  .panel { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; padding: 20px; }
+
+  .issues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .issue { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px; padding: 16px; }
+  .issue .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-bottom: 10px; font-weight: 600; }
+  .issue .tag.visual { background: #33290F; color: var(--wb-warn); }
+  .issue .tag.ux { background: #173326; color: var(--wb-success); }
+  .issue b { display: block; font-size: 13.5px; margin-bottom: 6px; }
+  .issue span { font-size: 12.5px; color: var(--wb-ink-2); }
+  .issue code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ba .col { border-radius: 12px; padding: 16px; border: 1px solid var(--wb-line); background: var(--wb-surface); }
+  .ba .col.after { border-color: var(--wb-brand-600); }
+  .ba .label { font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+  .ba .before .label { color: var(--wb-danger); }
+  .ba .after .label { color: var(--wb-success); }
+  .ba .note { font-size: 11.5px; color: var(--wb-ink-3); margin-top: 10px; }
+
+  /* ============ 日历弹层 mock（wb-cal-pop） ============ */
+  .datebar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .day-nav { width: 30px; height: 30px; border: 1px solid var(--wb-line-2); background: var(--wb-surface); color: var(--wb-ink-2); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .date-label { border: 1px solid transparent; background: transparent; color: var(--wb-ink); font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 9px; }
+  .date-progress { margin-left: auto; font-size: 12px; color: var(--wb-ink-3); }
+  .cal-pop { width: 288px; background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.45); padding: 14px; }
+  .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .cal-head b { font-size: 13px; font-weight: 600; }
+  .cal-head button { width: 26px; height: 26px; border: none; background: transparent; color: var(--wb-ink-2); border-radius: 7px; font-size: 11px; }
+  /* BEFORE：30px 圆形格 */
+  .cal-grid-old { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .cal-grid-old .wk { font-size: 10.5px; color: var(--wb-ink-3); padding: 4px 0; }
+  .cal-day-old { position: relative; height: 30px; border-radius: 50%; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .cal-day-old.sel-old { background: var(--wb-brand-600); color: #fff; font-weight: 700; }
+  .cal-day-old .fdot { position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--wb-success); }
+  /* AFTER：圆角方形格，与工时统一 */
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+  .cal-grid .wk { font-size: 10.5px; color: var(--wb-ink-3); padding: 4px 0; }
+  .cal-day {
+    position: relative; height: 36px; border: 1px solid transparent; border-radius: 8px;
+    font-size: 12.5px; font-weight: 600; color: var(--wb-ink);
+    display: flex; align-items: center; justify-content: center;
+    background: var(--wb-surface-2);
+  }
+  .cal-day.rest { background: transparent; color: var(--wb-ink-3); font-weight: 500; }
+  .cal-day.out { opacity: .35; }
+  .cal-day.today { color: var(--wb-brand-400); }
+  .cal-day.sel { border-color: var(--wb-brand-600); background: rgba(53,131,106,.14); }
+  .cal-day .fdot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--wb-success); }
+  .cal-day.sel .fdot { background: var(--wb-brand-400); }
+
+  /* ============ 热力图 mock ============ */
+  .card { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; padding: 18px; }
+  .heat-head { display: flex; align-items: center; gap: 8px; }
+  .heat-head b { font-size: 13px; font-weight: 600; }
+  .heat-nav { width: 28px; height: 28px; border: 1px solid var(--wb-line); background: var(--wb-surface); color: var(--wb-ink-2); border-radius: 8px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+  .heat-sum { margin-left: auto; font-size: 12px; color: var(--wb-ink-3); }
+  .heat-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 12px; }
+  .heat-grid .wk { font-size: 10.5px; color: var(--wb-ink-3); padding: 2px 0 4px; text-align: center; }
+  .heat-day {
+    position: relative; min-height: 44px; border-radius: 10px; border: 1px solid transparent;
+    background: var(--wb-surface-2); font-size: 12.5px; font-weight: 600; color: var(--wb-ink);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .heat-day.rest { background: transparent; color: var(--wb-ink-3); font-weight: 500; }
+  .heat-day.out { opacity: .35; }
+  .heat-day.today { border-color: var(--wb-brand-600); color: var(--wb-brand-400); }
+  .heat-day.today.l4, .heat-day.today.l5 { color: #fff; }
+  .heat-day.sel { border-color: var(--wb-brand-500); box-shadow: 0 0 0 1px var(--wb-brand-500); }
+  .heat-day .cnt { position: absolute; bottom: 3px; font-size: 9px; line-height: 1; opacity: .85; }
+  .heat-day.l1 { background: var(--wb-heat-1); }
+  .heat-day.l2 { background: var(--wb-heat-2); }
+  .heat-day.l3 { background: var(--wb-heat-3); }
+  .heat-day.l4 { background: var(--wb-heat-4); color: #fff; }
+  .heat-day.l5 { background: var(--wb-heat-5); color: #fff; }
+  .heat-legend { display: flex; align-items: center; gap: 5px; margin-top: 12px; font-size: 10.5px; color: var(--wb-ink-3); }
+  .heat-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid var(--wb-line); }
+  .heat-legend .l1 { background: var(--wb-heat-1); border-color: transparent; }
+  .heat-legend .l2 { background: var(--wb-heat-2); border-color: transparent; }
+  .heat-legend .l3 { background: var(--wb-heat-3); border-color: transparent; }
+  .heat-legend .l4 { background: var(--wb-heat-4); border-color: transparent; }
+  .heat-legend .l5 { background: var(--wb-heat-5); border-color: transparent; }
+
+  /* BEFORE 热力图复现 */
+  .heat-day-old { position: relative; height: 34px; border-radius: 9px; border: 1px solid var(--wb-line); background: transparent; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .heat-day-old.sel-old { outline: 2px solid var(--wb-brand-500); outline-offset: 1px; }
+  .heat-day-old.l1 { background: var(--wb-heat-1); border-color: transparent; }
+  .heat-day-old.l2 { background: var(--wb-heat-2); border-color: transparent; }
+  .heat-day-old.l3 { background: var(--wb-heat-3); border-color: transparent; }
+  .heat-day-old .cnt { font-size: 9px; margin-top: 1px; opacity: .85; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--wb-surface); border-radius: 12px; overflow: hidden; border: 1px solid var(--wb-line); }
+  th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); border-bottom: 1px solid var(--wb-line); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--wb-line); color: var(--wb-ink-2); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td b { color: var(--wb-ink); font-weight: 600; }
+  td code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  pre {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line); border-radius: 12px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.7;
+    overflow-x: auto; font-family: 'JetBrains Mono', Menlo, monospace;
+    color: var(--wb-ink-2); white-space: pre;
+  }
+  pre .c { color: var(--wb-ink-3); }
+  pre .k { color: var(--wb-brand-400); }
+  pre .v { color: var(--wb-accent); }
+  .note { font-size: 12.5px; color: var(--wb-ink-3); margin-top: 10px; }
+  @media (max-width: 760px) { .issues, .ba { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>待办日历 · 与工时样式统一设计稿</h1>
+<div class="meta">适用：TodoView 月历热力图（wb-heat-*）+ 日期导航/日历弹层（wb-cal-*）· 暗色主题 · 2026-12-01 · 目标：与工时月历（wb-ts-day）共用一套视觉语言</div>
+
+<h2><span class="no">01</span>问题诊断</h2>
+<div class="issues">
+  <div class="issue">
+    <span class="tag visual">三套语言并存</span>
+    <b>同一页面三种格子形态</b>
+    <span>热力图 = 方形描边格 + <code>outline</code> 选中；弹层 = 30px <b>圆形</b>格 + <b>实心圆</b>选中；工时 = surface-2 卡片格 + 描边选中。同页切换观感割裂。</span>
+  </div>
+  <div class="issue">
+    <span class="tag visual">选中态语义不一致</span>
+    <b>实心绿圆 vs 描边 vs outline</b>
+    <span>弹层选中是高饱和实心 <code>--wb-brand-600</code> 圆，热力图选中是外描 <code>outline</code>，工时是描边+淡底。统一为「品牌描边 + 淡绿 tint 底」一种语法。</span>
+  </div>
+  <div class="issue">
+    <span class="tag ux">周末无弱化</span>
+    <b>热力图/弹层不区分休息日</b>
+    <span>工时页周末透明底 + 弱化数字，待办两处日历周末与工作日完全同权重，扫读时缺乏节奏感。</span>
+  </div>
+</div>
+
+<h2><span class="no">02</span>日历弹层（添加待办处）Before / After</h2>
+<div class="ba">
+  <div class="col before">
+    <div class="label">BEFORE · 30px 圆形格 + 实心选中</div>
+    <div class="cal-pop">
+      <div class="cal-head"><button>◀</button><b>2026年12月</b><button>▶</button></div>
+      <div class="cal-grid-old">
+        <span class="wk">一</span><span class="wk">二</span><span class="wk">三</span><span class="wk">四</span><span class="wk">五</span><span class="wk">六</span><span class="wk">日</span>
+        <div class="cal-day-old" style="opacity:.35">30</div>
+        <div class="cal-day-old" style="color:var(--wb-brand-400);font-weight:700">1<div class="fdot"></div></div>
+        <div class="cal-day-old">2<div class="fdot"></div></div>
+        <div class="cal-day-old">3<div class="fdot"></div></div>
+        <div class="cal-day-old">4</div>
+        <div class="cal-day-old" style="color:var(--wb-ink-3)">5</div>
+        <div class="cal-day-old" style="color:var(--wb-ink-3)">6</div>
+        <div class="cal-day-old">7</div>
+        <div class="cal-day-old">8<div class="fdot"></div></div>
+        <div class="cal-day-old">9</div>
+        <div class="cal-day-old sel-old">10</div>
+        <div class="cal-day-old">11</div>
+        <div class="cal-day-old" style="color:var(--wb-ink-3)">12</div>
+        <div class="cal-day-old" style="color:var(--wb-ink-3)">13</div>
+      </div>
+    </div>
+    <div class="note">圆形格子 + 高饱和实心选中，与工时/热力图均不一致。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · 圆角方形格 + 统一选中语法</div>
+    <div class="cal-pop">
+      <div class="cal-head"><button>◀</button><b>2026年12月</b><button>▶</button></div>
+      <div class="cal-grid">
+        <span class="wk">一</span><span class="wk">二</span><span class="wk">三</span><span class="wk">四</span><span class="wk">五</span><span class="wk">六</span><span class="wk">日</span>
+        <div class="cal-day out">30</div>
+        <div class="cal-day today">1<div class="fdot"></div></div>
+        <div class="cal-day">2<div class="fdot"></div></div>
+        <div class="cal-day">3<div class="fdot"></div></div>
+        <div class="cal-day">4</div>
+        <div class="cal-day rest">5</div>
+        <div class="cal-day rest">6</div>
+        <div class="cal-day">7</div>
+        <div class="cal-day">8<div class="fdot"></div></div>
+        <div class="cal-day">9</div>
+        <div class="cal-day sel">10<div class="fdot"></div></div>
+        <div class="cal-day">11</div>
+        <div class="cal-day rest">12</div>
+        <div class="cal-day rest">13</div>
+      </div>
+    </div>
+    <div class="note">格子形状/底色/选中态与工时页 <code>.wb-ts-day</code> 同语法；绿点语义（当天有完成记录）保留。</div>
+  </div>
+</div>
+
+<h2><span class="no">03</span>月历热力图 Before / After</h2>
+<div class="ba">
+  <div class="col before">
+    <div class="label">BEFORE · 描边空格 + outline 选中</div>
+    <div style="display:grid; grid-template-columns:repeat(7,1fr); gap:3px; text-align:center;">
+      <span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">一</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">二</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">三</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">四</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">五</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">六</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">日</span>
+      <div class="heat-day-old" style="opacity:.35">30</div>
+      <div class="heat-day-old l1">1<div class="cnt">1</div></div>
+      <div class="heat-day-old">2</div>
+      <div class="heat-day-old">3</div>
+      <div class="heat-day-old">4</div>
+      <div class="heat-day-old" style="border-color:transparent">5</div>
+      <div class="heat-day-old" style="border-color:transparent">6</div>
+      <div class="heat-day-old l2">7<div class="cnt">2</div></div>
+      <div class="heat-day-old l3">8<div class="cnt">3</div></div>
+      <div class="heat-day-old l1">9<div class="cnt">1</div></div>
+      <div class="heat-day-old sel-old">10</div>
+      <div class="heat-day-old">11</div>
+      <div class="heat-day-old" style="border-color:transparent">12</div>
+      <div class="heat-day-old" style="border-color:transparent">13</div>
+    </div>
+    <div class="note">空格子带描边显得琐碎；outline 选中是第三种选中语法。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · surface-2 底 + 统一选中/周末弱化</div>
+    <div style="display:grid; grid-template-columns:repeat(7,1fr); gap:3px; text-align:center;">
+      <span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">一</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">二</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">三</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">四</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">五</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">六</span><span class="wk" style="font-size:10.5px;color:var(--wb-ink-3)">日</span>
+      <div class="heat-day out">30</div>
+      <div class="heat-day l1">1<div class="cnt">1</div></div>
+      <div class="heat-day">2</div>
+      <div class="heat-day">3</div>
+      <div class="heat-day">4</div>
+      <div class="heat-day rest">5</div>
+      <div class="heat-day rest">6</div>
+      <div class="heat-day l2">7<div class="cnt">2</div></div>
+      <div class="heat-day l3">8<div class="cnt">3</div></div>
+      <div class="heat-day l1">9<div class="cnt">1</div></div>
+      <div class="heat-day sel">10</div>
+      <div class="heat-day">11</div>
+      <div class="heat-day rest">12</div>
+      <div class="heat-day rest">13</div>
+    </div>
+    <div class="note">空格 = surface-2 无描边（同工时）；周末弱化；选中 = 品牌描边环，叠在热力色上也清晰。</div>
+  </div>
+</div>
+
+<h2><span class="no">04</span>整卡效果（热力图 + 日期导航 + 添加行）</h2>
+<div class="card">
+  <div class="heat-head">
+    <button class="heat-nav">◀</button><b>2026年12月</b><button class="heat-nav">▶</button>
+    <span class="heat-sum">本月完成 <b style="color:var(--wb-brand-500)">14</b> 条 · 9 天有记录</span>
+  </div>
+  <div class="heat-grid">
+    <span class="wk">一</span><span class="wk">二</span><span class="wk">三</span><span class="wk">四</span><span class="wk">五</span><span class="wk">六</span><span class="wk">日</span>
+    <div class="heat-day out">30</div>
+    <div class="heat-day today l2">1<div class="cnt">2</div></div>
+    <div class="heat-day l1">2<div class="cnt">1</div></div>
+    <div class="heat-day l3">3<div class="cnt">3</div></div>
+    <div class="heat-day">4</div>
+    <div class="heat-day rest">5</div>
+    <div class="heat-day rest">6</div>
+    <div class="heat-day l2">7<div class="cnt">2</div></div>
+    <div class="heat-day l4">8<div class="cnt">5</div></div>
+    <div class="heat-day l1">9<div class="cnt">1</div></div>
+    <div class="heat-day sel">10</div>
+    <div class="heat-day l5">11<div class="cnt">8</div></div>
+    <div class="heat-day rest">12</div>
+    <div class="heat-day rest">13</div>
+    <div class="heat-day l1">14<div class="cnt">1</div></div>
+    <div class="heat-day">15</div>
+    <div class="heat-day">16</div>
+    <div class="heat-day">17</div>
+    <div class="heat-day">18</div>
+    <div class="heat-day rest">19</div>
+    <div class="heat-day rest">20</div>
+    <div class="heat-day">21</div>
+    <div class="heat-day">22</div>
+    <div class="heat-day">23</div>
+    <div class="heat-day">24</div>
+    <div class="heat-day">25</div>
+    <div class="heat-day rest">26</div>
+    <div class="heat-day rest">27</div>
+    <div class="heat-day">28</div>
+    <div class="heat-day">29</div>
+    <div class="heat-day">30</div>
+    <div class="heat-day">31</div>
+    <div class="heat-day out">1</div>
+    <div class="heat-day out">2</div>
+    <div class="heat-day out">3</div>
+  </div>
+  <div class="heat-legend">
+    <span>少</span><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i><span>多</span>
+    <span style="margin-left:auto">格子底色越深完成越多 · 点击查看当天待办</span>
+  </div>
+</div>
+<p class="note">格子高度 34→44px、radius 9→10、去描边改 surface-2 底：与工时月历 <code>.wb-ts-day</code>（min-height 62 / radius 10 / surface-2）同一族，但保留热力色阶与 cnt 数字这两个热力图专属信息。</p>
+
+<h2><span class="no">05</span>状态规范表（两处日历统一语法）</h2>
+<table>
+  <tr><th>状态</th><th>视觉（弹层 + 热力图通用）</th><th>说明</th></tr>
+  <tr><td><b>普通日</b></td><td>底色 <code>--wb-surface-2</code> · 无描边 · 数字 <code>--wb-ink</code> 600 字重</td><td>替代弹层透明底 / 热力图描边底，与工时一致</td></tr>
+  <tr><td><b>休息日</b></td><td>透明底 · 数字 <code>--wb-ink-3</code> 500 字重（<code>.rest</code>）</td><td>★ 新增：热力图与弹层都要加（<code>getDay()</code> 为 0/6），与工时 <code>.rest</code> 同规则</td></tr>
+  <tr><td><b>非本月</b></td><td><code>opacity: .35</code>（<code>.out</code>）</td><td>不变</td></tr>
+  <tr><td><b>今天</b></td><td>数字 <code>--wb-brand-400</code> 700 字重；热力图格再加 <code>border-color: var(--wb-brand-600)</code>；高热度格（l4/l5）保持白字</td><td>弹层与热力图统一为「品牌数字」，不再用「today 加粗」这种弱差异</td></tr>
+  <tr><td><b>选中</b></td><td>弹层：<code>border: 1px solid var(--wb-brand-600)</code> + <code>background: rgba(53,131,106,.14)</code><br>热力图：<code>border-color: var(--wb-brand-500)</code> + <code>box-shadow: 0 0 0 1px var(--wb-brand-500)</code>（描边环叠在热力色上）</td><td>废除弹层实心圆、热力图 outline 两种旧语法；与工时 <code>.sel</code> 同族</td></tr>
+  <tr><td><b>有完成记录</b></td><td>弹层：底部 4px 绿点 <code>--wb-success</code>（选中时绿点转 <code>--wb-brand-400</code> 保证对比）；热力图：热力色阶 + 右下 cnt</td><td>语义不变，只随格子形态微调</td></tr>
+</table>
+
+<h2><span class="no">06</span>交互细节</h2>
+<table>
+  <tr><th>场景</th><th>行为</th></tr>
+  <tr><td><b>hover</b></td><td>弹层格子 <code>background → var(--wb-line)</code>（同工时）；热力图保留现有 <code>translateY(-1px)</code> 但描边色改为 <code>--wb-brand-400</code>（已有）</td></tr>
+  <tr><td><b>点击日期</b></td><td>弹层：选中并关闭弹层 → 列表切换（现状保留）；热力图：选中并同步日期导航（现状保留）</td></tr>
+  <tr><td><b>弹层月切换</b></td><td>点日期标签打开时定位到选中日所在月（现状保留）；头部按钮样式统一为 26px ghost</td></tr>
+  <tr><td><b>高度节奏</b></td><td>弹层格 30→36px，热力图 34→44px：弹层仍是紧凑浮层，热力图是主日历卡，两者与工时（62px 带事项名）形成「同一语言、三种密度」的层级</td></tr>
+  <tr><td><b>回到今天/本月</b></td><td>沿用 <code>wb-btn-ghost</code>，不变</td></tr>
+</table>
+
+<h2><span class="no">07</span>改动点（可直接抄）</h2>
+<p class="desc">纯 CSS 为主，仅热力图/弹层的「周末弱化」需要在 TSX 加一个 class 判断。</p>
+
+<pre><span class="c">/* ① 日历弹层格子：圆形 → 圆角方形（替换 index.css:1591-1602） */</span>
+.wb-cal-day {
+  <span class="k">position</span>: relative; <span class="k">height</span>: 36px;
+  <span class="k">border</span>: 1px solid transparent; <span class="k">border-radius</span>: 8px;
+  <span class="k">background</span>: <span class="v">var(--wb-surface-2)</span>;
+  <span class="k">font-size</span>: 12.5px; <span class="k">font-weight</span>: 600; <span class="k">color</span>: <span class="v">var(--wb-ink)</span>;
+  <span class="k">display</span>: flex; <span class="k">align-items</span>: center; <span class="k">justify-content</span>: center;
+  <span class="k">transition</span>: background .15s, border-color .15s;
+}
+.wb-cal-day:hover { <span class="k">background</span>: <span class="v">var(--wb-line)</span>; }
+.wb-cal-day.out { <span class="k">opacity</span>: .35; }
+.wb-cal-day.rest { <span class="k">background</span>: transparent; <span class="k">color</span>: <span class="v">var(--wb-ink-3)</span>; <span class="k">font-weight</span>: 500; }
+.wb-cal-day.today { <span class="k">color</span>: <span class="v">var(--wb-brand-400)</span>; <span class="k">font-weight</span>: 700; }
+.wb-cal-day.sel {
+  <span class="k">border-color</span>: <span class="v">var(--wb-brand-600)</span>;
+  <span class="k">background</span>: <span class="v">rgba(53, 131, 106, .14)</span>;
+}
+.wb-cal-day .fdot { <span class="k">position</span>: absolute; <span class="k">bottom</span>: 4px; <span class="k">width</span>: 4px; <span class="k">height</span>: 4px; <span class="k">border-radius</span>: 50%; <span class="k">background</span>: <span class="v">var(--wb-success)</span>; }
+.wb-cal-day.sel .fdot { <span class="k">background</span>: <span class="v">var(--wb-brand-400)</span>; }
+
+<span class="c">/* ② 热力图格子（替换 index.css:1611-1624） */</span>
+.wb-heat-day {
+  <span class="k">position</span>: relative; <span class="k">min-height</span>: 44px;
+  <span class="k">border-radius</span>: 10px; <span class="k">border</span>: 1px solid transparent;
+  <span class="k">background</span>: <span class="v">var(--wb-surface-2)</span>;
+  <span class="k">font-size</span>: 12.5px; <span class="k">font-weight</span>: 600; <span class="k">color</span>: <span class="v">var(--wb-ink)</span>;
+  <span class="k">display</span>: flex; <span class="k">align-items</span>: center; <span class="k">justify-content</span>: center;
+}
+.wb-heat-day.rest { <span class="k">background</span>: transparent; <span class="k">color</span>: <span class="v">var(--wb-ink-3)</span>; <span class="k">font-weight</span>: 500; }
+.wb-heat-day.today { <span class="k">border-color</span>: <span class="v">var(--wb-brand-600)</span>; <span class="k">color</span>: <span class="v">var(--wb-brand-400)</span>; }
+.wb-heat-day.today.l4, .wb-heat-day.today.l5 { <span class="k">color</span>: <span class="v">#fff</span>; }  <span class="c">/* 高热度格保持白字 */</span>
+.wb-heat-day.sel { <span class="k">border-color</span>: <span class="v">var(--wb-brand-500)</span>; <span class="k">box-shadow</span>: <span class="v">0 0 0 1px var(--wb-brand-500)</span>; }
+.wb-heat-day .cnt { <span class="k">position</span>: absolute; <span class="k">bottom</span>: 3px; <span class="k">font-size</span>: 9px; <span class="k">line-height</span>: 1; <span class="k">opacity</span>: .85; }
+
+<span class="c">// ③ TSX：两处格子都补周末弱化（TodoHeatmap.tsx:134 与 TodoView.tsx:238）</span>
+<span class="k">const</span> isRest = d.getDay() === <span class="v">0</span> || d.getDay() === <span class="v">6</span>
+className={`wb-heat-day ${inMonth ? <span class="v">''</span> : <span class="v">'out'</span>} ${isToday ? <span class="v">'today'</span> : <span class="v">''</span>} ${isSel ? <span class="v">'sel'</span> : <span class="v">''</span>} ${isRest ? <span class="v">'rest'</span> : <span class="v">''</span>}`}</pre>
+
+<p class="note">浅色主题无需额外适配：所有颜色均走现有 <code>--wb-*</code> 变量，<code>rgba(53,131,106,.14)</code> 在米白底上同样是低饱和绿 tint。弹层宽 288px 内 36px 格 × 7 列 + gap 3px = 273px，无需改宽度。</p>
+
+</body>
+</html>

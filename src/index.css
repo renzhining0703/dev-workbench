@@ -694,6 +694,12 @@
   --wb-heat-3: #96C6AC;
   --wb-heat-4: #5BA685;
   --wb-heat-5: #2E7D52;
+  /* 汇总表热力（大色块降饱和 alpha tint，月历 heat 不动） */
+  --wb-tsh-1: rgba(46, 125, 82, .08);
+  --wb-tsh-2: rgba(46, 125, 82, .14);
+  --wb-tsh-3: rgba(46, 125, 82, .22);
+  --wb-tsh-4: rgba(46, 125, 82, .32);
+  --wb-tsh-5: rgba(46, 125, 82, .45);
   /* 顶栏主题（浅色模式：米白底 + 深绿字，与页面同色系） */
   --wb-header-bg: var(--wb-surface);
   --wb-header-ink: var(--wb-ink);
@@ -762,6 +768,12 @@ html.dark {
   --wb-heat-3: #27563F;
   --wb-heat-4: #2E7D52;
   --wb-heat-5: #5BBF8A;
+  /* 汇总表热力（暗色 alpha tint） */
+  --wb-tsh-1: rgba(91, 191, 138, .07);
+  --wb-tsh-2: rgba(91, 191, 138, .13);
+  --wb-tsh-3: rgba(91, 191, 138, .20);
+  --wb-tsh-4: rgba(91, 191, 138, .28);
+  --wb-tsh-5: rgba(91, 191, 138, .38);
   /* 顶栏主题（深色模式：沿用深绿品牌条） */
   --wb-header-bg: #0A1712;
   --wb-header-ink: #EDF1EA;
@@ -1049,6 +1061,59 @@ html.dark .wb-eyebrow { color: var(--wb-accent); }
 }
 .wb-input::placeholder { color: var(--wb-ink-3); }
 .wb-input:focus { border-color: var(--wb-brand-500); box-shadow: 0 0 0 3px rgba(42,112,86,.13); }
+
+/* ============ WbSelect 公共下拉（全站唯一下拉组件） ============ */
+.wb-select { position: relative; min-width: 0; }
+.wb-select-trigger {
+  height: 32px; padding: 0 10px; width: 100%;
+  border: 1px solid var(--wb-line-2); border-radius: 9px;
+  background: var(--wb-surface); color: var(--wb-ink);
+  font-size: 12.5px; display: flex; align-items: center; gap: 8px;
+  cursor: pointer; text-align: left;
+  transition: border-color .15s, box-shadow .15s;
+}
+.wb-select-trigger:disabled { cursor: not-allowed; opacity: .45; }
+/* 打开态只变描边色，不加光晕环（宽触发器下光晕呈"框套框"观感） */
+.wb-select-trigger.open { border-color: var(--wb-brand-500); }
+.wb-select-trigger.has-val { border-color: rgba(53,131,106,.45); }
+.wb-select-trigger .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--wb-brand-500); flex-shrink: 0; }
+.wb-select-trigger .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-select-trigger .txt.ph { color: var(--wb-ink-3); }
+.wb-select-trigger .chev { font-size: 9px; color: var(--wb-ink-3); flex-shrink: 0; transition: transform .15s; }
+.wb-select-trigger.open .chev { transform: rotate(180deg); color: var(--wb-brand-400); }
+.wb-select-pop {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 60;
+  /* 弹层与触发器同宽（设计稿：弹层宽 = 触发器宽），窄容器下保底 240 */
+  width: 100%; min-width: 240px; max-height: 280px; overflow-y: auto;
+  background: var(--wb-surface); border: 1px solid var(--wb-line);
+  border-radius: 12px; box-shadow: var(--wb-shadow-lg); padding: 4px;
+  animation: fadeUp .16s ease;
+}
+.wb-select-search {
+  margin: 2px 2px 6px; height: 30px; border: 1px solid var(--wb-line-2); border-radius: 8px;
+  display: flex; align-items: center; gap: 6px; padding: 0 8px;
+  background: var(--wb-surface);
+}
+.wb-select-search input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  color: var(--wb-ink); font-size: 12px;
+}
+.wb-select-search input::placeholder { color: var(--wb-ink-3); }
+.wb-select-group { padding: 6px 10px 3px; font-size: 10px; letter-spacing: .08em; color: var(--wb-ink-3); }
+.wb-select-item {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; border: none; background: transparent; cursor: pointer; text-align: left;
+  padding: 7px 10px; border-radius: 8px; font-size: 12.5px; color: var(--wb-ink);
+}
+.wb-select-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-select-item .desc { font-size: 10.5px; color: var(--wb-ink-3); flex-shrink: 0; }
+.wb-select-item:hover, .wb-select-item.hl { background: var(--wb-surface-2); }
+.wb-select-item.sel { background: rgba(53,131,106,.14); color: var(--wb-brand-400); font-weight: 600; }
+.wb-select-item.sel .desc { color: var(--wb-brand-400); opacity: .8; }
+.wb-select-item .ck { font-size: 11px; color: var(--wb-brand-400); flex-shrink: 0; }
+.wb-select-item.clear { color: var(--wb-ink-3); border-top: 1px solid var(--wb-line); border-radius: 0 0 8px 8px; margin-top: 2px; }
+.wb-select-item.clear:hover { color: var(--wb-danger); background: var(--wb-surface-2); }
+.wb-select-empty { padding: 14px 10px; text-align: center; font-size: 12px; color: var(--wb-ink-3); }
 
 /* 开关（Switch）：尺寸由内联 --wb-switch-thumb / --wb-switch-travel 控制 */
 .wb-switch {
@@ -1474,8 +1539,39 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-date-label:hover { background: var(--wb-surface-2); }
 .wb-date-label .cal { font-size: 13px; opacity: .5; }
 .wb-date-progress { margin-left: auto; font-size: 12px; color: var(--wb-ink-3); font-variant-numeric: tabular-nums; }
-.wb-add-row { display: flex; gap: 8px; margin-bottom: 12px; }
+/* 添加行三段式：输入框 + 日期 chip + 按钮（三入口统一，窄屏允许换行） */
+.wb-add-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .wb-add-row button { flex-shrink: 0; white-space: nowrap; min-width: 48px; }
+/* 带加号图标的输入框（设计稿：图标提示「此处可输入添加」） */
+.wb-add-inp {
+  flex: 1; min-width: 0; height: 38px;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--wb-surface); border: 1px solid var(--wb-line-2); border-radius: 10px;
+  padding: 0 12px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.wb-add-inp:focus-within { border-color: var(--wb-brand-500); box-shadow: 0 0 0 3px rgba(42,112,86,.13); }
+.wb-add-inp .ic { width: 15px; height: 15px; color: var(--wb-ink-3); flex-shrink: 0; }
+.wb-add-inp input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--wb-ink); font-size: 13px; }
+.wb-add-inp input::placeholder { color: var(--wb-ink-3); }
+/* 日期 chip：复用 wb-prio-btn 家族语法，常显提交目标日期 */
+.wb-add-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 38px; padding: 0 12px; border-radius: 10px;
+  font-size: 12.5px; white-space: nowrap; flex-shrink: 0;
+  border: 1px solid var(--wb-line); background: var(--wb-surface);
+  color: var(--wb-ink-2);
+  transition: border-color .15s, background .15s, color .15s;
+}
+.wb-add-chip:hover { border-color: var(--wb-brand-400); color: var(--wb-ink); }
+.wb-add-chip.active {
+  border-color: var(--wb-brand-500);
+  background: rgba(53, 131, 106, .14);
+  color: var(--wb-ink); font-weight: 600;
+}
+.wb-add-chip .ic { font-size: 11px; opacity: .7; }
+/* 提交目标非今天时的轻提示 */
+.wb-add-hint { margin: -6px 0 10px; font-size: 12px; color: var(--wb-success); }
 .wb-todo-list { list-style: none; }
 .wb-todo-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; transition: background .15s; }
 .wb-todo-row:hover { background: var(--wb-surface-2); }
@@ -1586,20 +1682,27 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-cal-head b { font-size: 13px; font-weight: 600; }
 .wb-cal-head button { width: 26px; height: 26px; border: none; background: transparent; color: var(--wb-ink-2); border-radius: 7px; font-size: 11px; }
 .wb-cal-head button:hover { background: var(--wb-surface-2); }
-.wb-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.wb-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
 .wb-cal-grid .wk { font-size: 10.5px; color: var(--wb-ink-3); padding: 4px 0; }
+/* 弹层格子：圆角方形（与工时 .wb-ts-day 同语法，紧凑浮层密度） */
 .wb-cal-day {
-  position: relative; height: 30px; border: none; background: transparent;
-  border-radius: 50%; font-size: 12px; color: var(--wb-ink);
+  position: relative; height: 36px;
+  border: 1px solid transparent; border-radius: 8px;
+  background: var(--wb-surface-2);
+  font-size: 12.5px; font-weight: 600; color: var(--wb-ink);
   display: flex; align-items: center; justify-content: center;
-  transition: background .15s;
+  transition: background .15s, border-color .15s;
 }
-.wb-cal-day:hover { background: var(--wb-surface-2); }
-.wb-cal-day.out { color: var(--wb-ink-3); opacity: .45; }
-.wb-cal-day.today { font-weight: 700; color: var(--wb-brand-500); }
-.wb-cal-day.sel { background: var(--wb-brand-600); color: #fff; font-weight: 700; }
-.wb-cal-day .fdot { position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: var(--wb-success); }
-.wb-cal-day.sel .fdot { background: #fff; }
+.wb-cal-day:hover { background: var(--wb-line); }
+.wb-cal-day.out { opacity: .35; }
+.wb-cal-day.rest { background: transparent; color: var(--wb-ink-3); font-weight: 500; }
+.wb-cal-day.today { color: var(--wb-brand-400); font-weight: 700; }
+.wb-cal-day.sel {
+  border-color: var(--wb-brand-600);
+  background: rgba(53, 131, 106, .14);
+}
+.wb-cal-day .fdot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--wb-success); }
+.wb-cal-day.sel .fdot { background: var(--wb-brand-400); }
 
 /* 月历热力图 */
 .wb-heat-head { display: flex; align-items: center; gap: 8px; }
@@ -1608,22 +1711,28 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-heat-nav:hover { border-color: var(--wb-brand-400); color: var(--wb-ink); }
 .wb-heat-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 12px; }
 .wb-heat-grid .wk { font-size: 10.5px; color: var(--wb-ink-3); padding: 2px 0 4px; text-align: center; }
+/* 热力图格子：surface-2 底 + 统一选中/周末弱化（与工时 .wb-ts-day 同一族，保留热力色阶与 cnt） */
 .wb-heat-day {
-  position: relative; height: 34px; border-radius: 9px; border: 1px solid var(--wb-line);
-  background: transparent; font-size: 12px; color: var(--wb-ink);
-  display: flex; align-items: center; justify-content: center; flex-direction: column;
+  position: relative; min-height: 44px;
+  border-radius: 10px; border: 1px solid transparent;
+  background: var(--wb-surface-2);
+  font-size: 12.5px; font-weight: 600; color: var(--wb-ink);
+  display: flex; align-items: center; justify-content: center;
   transition: transform .1s, border-color .15s;
 }
 .wb-heat-day:hover { transform: translateY(-1px); border-color: var(--wb-brand-400); }
 .wb-heat-day.out { opacity: .35; }
-.wb-heat-day.today { font-weight: 700; }
-.wb-heat-day.sel { outline: 2px solid var(--wb-brand-500); outline-offset: 1px; }
+/* 周末弱化（放在 data-l 之前：周末有完成记录时热力色仍生效） */
+.wb-heat-day.rest { background: transparent; color: var(--wb-ink-3); font-weight: 500; }
+.wb-heat-day.today { border-color: var(--wb-brand-600); color: var(--wb-brand-400); }
+.wb-heat-day.today[data-l="4"], .wb-heat-day.today[data-l="5"] { color: #fff; } /* 高热度格保持白字 */
+.wb-heat-day.sel { border-color: var(--wb-brand-500); box-shadow: 0 0 0 1px var(--wb-brand-500); } /* 描边环叠在热力色上，替代 outline */
 .wb-heat-day[data-l="1"] { background: var(--wb-heat-1); }
 .wb-heat-day[data-l="2"] { background: var(--wb-heat-2); }
 .wb-heat-day[data-l="3"] { background: var(--wb-heat-3); }
 .wb-heat-day[data-l="4"], .wb-heat-day[data-l="5"] { background: var(--wb-heat-4); color: #fff; }
 .wb-heat-day[data-l="5"] { background: var(--wb-heat-5); }
-.wb-heat-day .cnt { font-size: 9px; line-height: 1; margin-top: 1px; opacity: .85; }
+.wb-heat-day .cnt { position: absolute; bottom: 3px; font-size: 9px; line-height: 1; opacity: .85; }
 .wb-heat-legend { display: flex; align-items: center; gap: 5px; margin-top: 12px; font-size: 10.5px; color: var(--wb-ink-3); }
 .wb-heat-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid var(--wb-line); }
 .wb-heat-legend .l5 { background: var(--wb-heat-5); border-color: transparent; }
@@ -1788,13 +1897,23 @@ html.dark .num-accent { color: var(--wb-accent); }
 }
 .wb-ts-day:hover { background: var(--wb-line); }
 .wb-ts-day .d { font-size: 13px; font-weight: 600; line-height: 1; }
-.wb-ts-day.today .d { color: var(--wb-brand-500); }
+.wb-ts-day.today .d { color: var(--wb-brand-400); }
+/* 今天：品牌绿描边 + 微底色，加强辨识 */
+.wb-ts-day.today { border-color: var(--wb-brand-600); background: rgba(53, 131, 106, .12); }
 .wb-ts-day.out { opacity: .35; }
 .wb-ts-day.sel { border-color: var(--wb-brand-600); background: var(--wb-brand-900-soft, var(--wb-surface-2)); }
 .wb-ts-day.rest { background: transparent; }
 .wb-ts-day.rest .d { color: var(--wb-ink-3); font-weight: 500; }
-/* 漏记的工作日：红圈提示 */
-.wb-ts-day.miss { border-color: var(--wb-danger); border-style: dashed; }
+/* 漏记的工作日：淡红底 tint + 日期角小红点（替代原红虚线描边，警示降级） */
+.wb-ts-day.miss { background: var(--wb-danger-soft); border-color: transparent; }
+.wb-ts-day.miss:hover { background: var(--wb-danger-soft); filter: brightness(1.15); }
+.wb-ts-day .d { position: relative; }
+.wb-ts-day.miss .d::after {
+  content: '';
+  position: absolute; top: -3px; right: -6px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--wb-danger);
+}
 .wb-ts-day .tag {
   font-size: 9.5px; line-height: 1.4; padding: 0 4px;
   border-radius: 6px;
@@ -1805,6 +1924,22 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-day .tag-makeup { color: var(--wb-warn); }
 .wb-ts-day .tag-vac { color: var(--wb-success); }
 .wb-ts-day .tag-smart { color: var(--wb-warn); }
+/* 日历底部图例 */
+.wb-ts-legend {
+  display: flex; gap: 18px; justify-content: center; flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 11.5px; color: var(--wb-ink-3);
+}
+.wb-ts-legend i { font-style: normal; display: inline-flex; align-items: center; gap: 5px; }
+.wb-ts-legend .dot-red {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--wb-danger); display: inline-block;
+}
+.wb-ts-legend .sq {
+  width: 10px; height: 10px; border-radius: 3px; display: inline-block;
+  border: 1px solid var(--wb-line-2);
+}
+.wb-ts-legend .sq.today { background: rgba(53, 131, 106, .12); border-color: var(--wb-brand-600); }
 /* 归属需求手动指定行（单日明细卡） */
 .wb-ts-attr-row {
   margin-top: 10px; display: flex; align-items: center; gap: 10px;
@@ -1874,20 +2009,14 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-entry-hours input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .wb-ts-entry-hours span { font-size: 11px; color: var(--wb-ink-3); }
 /* 手动模式条目编辑器：下拉 / 自由文本 / 删除按钮统一观感 */
-.wb-ts-entry-main select {
-  max-width: 240px;
-  font-size: 12px; padding: 5px 10px;
-  border: 1px solid var(--wb-line); border-radius: 8px;
-  background: var(--wb-surface-2); color: var(--wb-ink);
-}
-.wb-ts-entry-main select:focus { outline: none; border-color: var(--wb-brand-500); }
 .wb-ts-entry-main input[type='text'] {
-  width: 170px;
-  font-size: 12px; padding: 5px 10px;
-  border: 1px solid var(--wb-line); border-radius: 8px;
-  background: transparent; color: var(--wb-ink);
+  flex: 1; min-width: 0; max-width: 220px;
+  height: 32px;
+  font-size: 12px; padding: 0 10px;
+  border: 1px solid var(--wb-line-2); border-radius: 9px;
+  background: var(--wb-surface); color: var(--wb-ink);
 }
-.wb-ts-entry-main input[type='text']:focus { outline: none; border-color: var(--wb-brand-500); }
+.wb-ts-entry-main input[type='text']:focus { outline: none; border-color: var(--wb-brand-500); box-shadow: 0 0 0 3px rgba(42,112,86,.13); }
 .wb-ts-entry-main input[type='text']::placeholder { color: var(--wb-ink-3); }
 .wb-ts-entry-hours button {
   margin-left: 4px;
@@ -1911,6 +2040,7 @@ html.dark .num-accent { color: var(--wb-accent); }
 }
 .wb-ts-derive-row .lbl { font-weight: 600; color: var(--wb-ink); }
 .wb-ts-derive-row .hint { font-size: 11px; color: var(--wb-ink-3); }
+.wb-switch:disabled { opacity: .5; cursor: not-allowed; }
 .wb-switch {
   position: relative; width: 36px; height: 20px; flex-shrink: 0;
   border: none; border-radius: 999px; cursor: pointer;
@@ -1930,17 +2060,52 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-note { margin-top: 10px; font-size: 11px; color: var(--wb-ink-3); }
 /* 汇总表：横向滚动 */
 .wb-ts-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.wb-ts-table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 12px; }
+/* 汇总表骨架：行线降噪（去全网格线），表头上下加重 */
+.wb-ts-table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 720px; font-size: 12px; }
 .wb-ts-table th, .wb-ts-table td {
-  border: 1px solid var(--wb-line);
-  padding: 5px 7px;
+  padding: 6px 7px;
   text-align: center;
   white-space: nowrap;
+  border-bottom: 1px solid var(--wb-line);
 }
-.wb-ts-table th { font-size: 10.5px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); }
+.wb-ts-table th {
+  font-size: 10.5px; color: var(--wb-ink-3); font-weight: 600;
+  background: var(--wb-surface-2);
+  border-top: 1px solid var(--wb-line);
+  border-bottom: 1px solid var(--wb-line-2);
+}
+.wb-ts-table tbody tr:last-child td { border-bottom: none; }
 .wb-ts-table .lbl-cell { text-align: left; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .wb-ts-table .lbl-cell .proj-sub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--wb-ink-3); }
 .wb-ts-table .proj-cell { font-size: 11px; color: var(--wb-ink-3); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-.wb-ts-table td.on { background: var(--wb-surface-2); font-variant-numeric: tabular-nums; }
-.wb-ts-table .total-cell { font-weight: 700; font-variant-numeric: tabular-nums; background: var(--wb-surface-2); }
-.wb-ts-table .sum-row td { font-weight: 600; background: var(--wb-surface-2); }
+/* 数据格热力填充：alpha tint 专用色阶（大色块降饱和，月历/待办小格子的 heat 不动），数字恒为墨色 */
+.wb-ts-table td.heat-1 { background: var(--wb-tsh-1); }
+.wb-ts-table td.heat-2 { background: var(--wb-tsh-2); }
+.wb-ts-table td.heat-3 { background: var(--wb-tsh-3); }
+.wb-ts-table td.heat-4 { background: var(--wb-tsh-4); }
+.wb-ts-table td.heat-5 { background: var(--wb-tsh-5); }
+.wb-ts-table td[class*='heat'] { color: var(--wb-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 今天列：整列微绿贯穿，表头日期品牌色 */
+.wb-ts-table .today-col { background: rgba(53, 131, 106, .10); }
+.wb-ts-table th.today-col { color: var(--wb-brand-400); font-weight: 700; background: rgba(53, 131, 106, .16); }
+/* 合计列：tint 降一档 + 品牌字 + 左侧加重分割 */
+.wb-ts-table .total-cell {
+  font-weight: 700; font-variant-numeric: tabular-nums;
+  background: var(--wb-tsh-1); color: var(--wb-brand-400);
+  border-left: 1px solid var(--wb-line-2);
+}
+/* 合计行：顶部加重分割 + 700 字重 */
+.wb-ts-table .sum-row td { font-weight: 700; background: var(--wb-surface-2); border-top: 1px solid var(--wb-line-2); }
+.wb-ts-table .sum-row .total-cell { background: var(--wb-tsh-2); }
+/* hover：行 hover 只亮非热力格（surface-2），热力格永不压暗仅微提亮，悬停格品牌描边环 */
+.wb-ts-table tbody tr:not(.sum-row):hover td:not([class*='heat']) { background-color: var(--wb-surface-2); }
+.wb-ts-table tbody tr:not(.sum-row):hover td[class*='heat'] { filter: brightness(1.08); }
+html:not(.dark) .wb-ts-table tbody tr:not(.sum-row):hover td[class*='heat'] { filter: brightness(1.03); }
+.wb-ts-table tbody td:hover { box-shadow: inset 0 0 0 1px var(--wb-brand-400); }
+/* sticky 首列与表头：窄屏横滚不迷路 */
+.wb-ts-table th { position: sticky; top: 0; z-index: 1; }
+.wb-ts-table td.lbl-cell, .wb-ts-table th:first-child { position: sticky; left: 0; z-index: 2; background: var(--wb-surface); }
+.wb-ts-table td.lbl-cell { background: var(--wb-surface); }
+.wb-ts-table tbody tr:hover td.lbl-cell { background: var(--wb-surface-2); }
+.wb-ts-table th:first-child { z-index: 3; }
+.wb-ts-table th:first-child, .wb-ts-table td.lbl-cell { box-shadow: 1px 0 0 var(--wb-line); }

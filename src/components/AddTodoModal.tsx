@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { format, startOfMonth } from 'date-fns'
 import type { Requirement, TodoItem, TodoPriority } from '../types'
 import { PRIORITY_META, defaultTodoContent, linkedTodosOf } from '../lib/todos'
 import { fmtDateShort, toDateStr } from '../lib/utils'
 import { Modal } from './ui'
+import { CalendarGrid } from './CalendarGrid'
 
 /**
  * 需求列表「+ 待办」弹框
@@ -30,6 +32,8 @@ function quickDates(): { label: string; date: string }[] {
   ]
 }
 
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
 export function AddTodoModal({
   open,
   requirement,
@@ -48,6 +52,9 @@ export function AddTodoModal({
   const [content, setContent] = useState('')
   const [date, setDate] = useState('')
   const [priority, setPriority] = useState<TodoPriority>('normal')
+  const [calOpen, setCalOpen] = useState(false)
+  const [calMonth, setCalMonth] = useState(() => startOfMonth(new Date()))
+  const dateWrapRef = useRef<HTMLDivElement>(null)
 
   const reqId = requirement?.id ?? ''
 
@@ -57,7 +64,18 @@ export function AddTodoModal({
     setContent(defaultTodoContent(requirement))
     setDate(toDateStr(new Date()))
     setPriority('normal')
+    setCalOpen(false)
   }, [open, reqId, requirement])
+
+  // 点击弹层外部关闭
+  useEffect(() => {
+    if (!calOpen) return
+    const onDown = (e: MouseEvent) => {
+      if (dateWrapRef.current && !dateWrapRef.current.contains(e.target as Node)) setCalOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [calOpen])
 
   const existing = useMemo(
     () => (reqId ? linkedTodosOf(todos, reqId) : []),
@@ -65,6 +83,17 @@ export function AddTodoModal({
   )
 
   const quick = useMemo(quickDates, [])
+
+  // 绿点 = 该需求已排待办的日期（弹层里辅助避开重复日）
+  const existingDays = useMemo(() => new Set(existing.map((t) => t.date)), [existing])
+
+  const todayStr = toDateStr(new Date())
+  const dateChipLabel = (() => {
+    if (!date) return '选择日期'
+    if (date === todayStr) return '今天'
+    const d = new Date(date + 'T00:00:00')
+    return `${format(d, 'M月d日')} · ${WEEKDAY_LABELS[d.getDay()]}`
+  })()
 
   const trimmed = content.trim()
   const dateTaken = existing.some((t) => t.date === date)
@@ -131,23 +160,39 @@ export function AddTodoModal({
           />
         </div>
 
-        {/* 日期 */}
+        {/* 日期：统一日期 chip + 月历弹层（替代原生 date input，暗色主题不再白底脱节） */}
         <div>
-          <label
-            htmlFor="add-todo-date"
-            className="mb-1.5 block text-xs font-medium"
-            style={{ color: 'var(--wb-ink-2)' }}
-          >
+          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
             日期
           </label>
-          <input
-            id="add-todo-date"
-            type="date"
-            className="wb-input"
-            value={date}
-            aria-invalid={dateTaken || undefined}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <div ref={dateWrapRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="wb-add-chip active"
+              style={{ width: '100%', justifyContent: 'flex-start' }}
+              aria-invalid={dateTaken || undefined}
+              onClick={() => {
+                setCalMonth(startOfMonth(new Date(date + 'T00:00:00')))
+                setCalOpen((v) => !v)
+              }}
+            >
+              📅 {dateChipLabel} <span className="ic">▾</span>
+            </button>
+            {calOpen && (
+              <div className="wb-cal-pop">
+                <CalendarGrid
+                  month={calMonth}
+                  onMonthChange={setCalMonth}
+                  selected={date}
+                  dots={existingDays}
+                  onPick={(d) => {
+                    setDate(d)
+                    setCalOpen(false)
+                  }}
+                />
+              </div>
+            )}
+          </div>
           <div className="mt-2 flex gap-1.5">
             {quick.map((q) => (
               <button

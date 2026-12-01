@@ -14,25 +14,42 @@ import {
   buildMonthTimesheet,
   exportDates,
   loadOverrides,
+  loadAutoDerives,
+  saveAutoDerive,
+  autoDeriveOn,
   monthDayList,
   saveOverrides,
   scaleManualEntries,
   splitHours,
   toHoursGrid,
   toCsv,
+  isDayFilled,
+  listRestDays,
+  dayTypeOf,
   type ManualEntry,
   type TimesheetOverrides,
 } from '../lib/timesheet'
+import { fetchReminderEnabled, setReminderEnabled, reportTimesheetStatus } from '../lib/timesheetRemind'
+import { useAuth } from '../store/AuthContext'
 import { linkableRequirements } from '../lib/todos'
+import { WbSelect, type WbSelectOption } from './WbSelect'
 
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
-/** 自动推导开关（用户级偏好，不按月隔离；缺省开启） */
-const AUTO_DERIVE_KEY = 'dev-workbench:timesheet-auto-derive'
 const SOURCE_META: Record<string, { label: string; color: string }> = {
   todo: { label: '待办', color: 'var(--wb-success)' },
   range: { label: '开发区间', color: 'var(--wb-purple)' },
   manual: { label: '手动指定', color: 'var(--wb-warn)' },
   rest: { label: '休假', color: 'var(--wb-ink-3)' },
+}
+
+/** 当日工时 → 热力档位 class（与月历/待办热力图同色阶，阈值可在前端调） */
+function heatCls(h: number): string {
+  if (h <= 0) return ''
+  if (h <= 1) return 'heat-1'
+  if (h <= 3) return 'heat-2'
+  if (h <= 5) return 'heat-3'
+  if (h < 8) return 'heat-4'
+  return 'heat-5'
 }
 
 interface TimesheetViewProps {
@@ -42,13 +59,19 @@ interface TimesheetViewProps {
 
 /** 月度工时月报 Tab：月历总览 + 汇总表 + 手动微调（仅本地）+ 导出 */
 export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
+  const { session, notify } = useAuth()
+  const token = session?.token ?? null
   const now = new Date()
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 })
   const [selected, setSelected] = useState(() => format(now, 'yyyy-MM-dd'))
   const [copied, setCopied] = useState(false)
+  // 每日提醒开关（存服务端，按账号；null = 尚未拿到）
+  const [remindEnabled, setRemindEnabled] = useState<boolean | null>(null)
   const monthKey = `${cursor.year}-${String(cursor.month).padStart(2, '0')}`
   const [overrides, setOverrides] = useState<TimesheetOverrides>(() => loadOverrides(monthKey))
-  const [autoDerive, setAutoDerive] = useState(() => localStorage.getItem(AUTO_DERIVE_KEY) !== '0')
+  // 自动推导按月隔离：历史月保持推导，当月起可手动（缺省开）
+  const [autoDerives, setAutoDerives] = useState<Record<string, boolean>>(() => loadAutoDerives())
+  const autoDerive = autoDeriveOn(autoDerives, monthKey)
 
   // 切月时重载该月的本地微调数据
   useEffect(() => {
@@ -66,6 +89,67 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   const allMonthDates = useMemo(() => monthDayList(cursor.year, cursor.month).map((d) => d.date), [cursor])
   const workdayCount = sheet.days.filter((d) => d.dayType === 'workday' || d.dayType === 'makeup').length
   const missedCount = sheet.emptyWorkdays.length
+
+  // ---- 每日提醒：今天是否已录工时（不看当前浏览的月份，单独取今天的底稿）----
+  const todayStr = format(now, 'yyyy-MM-dd')
+  const todayMonthKey = todayStr.slice(0, 7)
+  const viewingThisMonth = monthKey === todayMonthKey
+  const todayDay = useMemo(() => {
+    const ty = now.getFullYear()
+    const tm = now.getMonth() + 1
+    const s = viewingThisMonth
+      ? sheet
+      : buildMonthTimesheet(
+          todos,
+          requirements,
+          ty,
+          tm,
+          loadOverrides(todayMonthKey),
+          undefined,
+          autoDeriveOn(autoDerives, todayMonthKey),
+        )
+    return s.days.find((d) => d.date === todayStr)
+    // 非本月分支直接读 localStorage；本月分支随 sheet 变化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet, viewingThisMonth, todos, requirements, autoDerives])
+  const todayVacationFull = !!(viewingThisMonth ? overrides.vacation : loadOverrides(todayMonthKey).vacation)[todayStr]
+  const todayFilled = isDayFilled(todayDay, todayVacationFull)
+  const todayIsWorkday = dayTypeOf(todayStr) === 'workday' || dayTypeOf(todayStr) === 'makeup'
+
+  /** 拉取服务端的提醒开关（登录后） */
+  useEffect(() => {
+    if (!token) return
+    let alive = true
+    fetchReminderEnabled(token).then((on) => {
+      if (alive) setRemindEnabled(on)
+    })
+    return () => {
+      alive = false
+    }
+  }, [token])
+
+  /** 上报今天的工时状态：挂载时 + 「已录 / 工作日」任一变化时（布尔值不变不会重复请求） */
+  useEffect(() => {
+    if (!token) return
+    reportTimesheetStatus(token, {
+      date: todayStr,
+      filled: todayFilled,
+      isWorkday: todayIsWorkday,
+      restDays: listRestDays(todayStr, 45),
+    })
+  }, [token, todayStr, todayFilled, todayIsWorkday])
+
+  /** 切换每日提醒（关 = 不再收到台小二 17:30 私聊提醒） */
+  const toggleRemind = async () => {
+    if (!token || remindEnabled === null) return
+    const next = !remindEnabled
+    setRemindEnabled(next)
+    const ok = await setReminderEnabled(token, next)
+    if (!ok) {
+      setRemindEnabled((v) => (v === next ? !next : v))
+      notify({ tone: 'error', text: '提醒开关保存失败，请稍后重试' })
+    }
+  }
 
   /** 更新微调并落盘（仅 localStorage） */
   const updateOverrides = (next: TimesheetOverrides) => {
@@ -152,12 +236,10 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
     setManualEntries(date, (overrides.manualEntries?.[date] ?? []).filter((_, i) => i !== idx))
   }
 
-  /** 切换自动推导开关（关 = 手动模式，每天自己录入条目） */
+  /** 切换当前月的自动推导开关（关 = 该月手动模式；其他月不受影响） */
   const toggleAutoDerive = () => {
-    setAutoDerive((v) => {
-      localStorage.setItem(AUTO_DERIVE_KEY, v ? '0' : '1')
-      return !v
-    })
+    saveAutoDerive(monthKey, !autoDerive)
+    setAutoDerives((m) => ({ ...m, [monthKey]: !autoDerive }))
   }
 
   const copyTsv = async () => {
@@ -201,6 +283,21 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   // 手动模式下明细区只补展示休假条目（工作条目已在上方编辑器中）
   const restEntries = selectedSheet?.entries.filter((e) => e.source === 'rest') ?? []
 
+  // 可关联需求 → WbSelect 选项（按项目分组，desc 显示项目名）
+  const reqOptions: WbSelectOption[] = useMemo(
+    () =>
+      linkableRequirements(requirements).map((r) => {
+        const proj = r.projects?.[0]?.project
+        return { value: r.id, label: r.name, desc: proj, group: proj }
+      }),
+    [requirements],
+  )
+  // 条目区今日合计（手动条目求和；满额度绿、不足 warn）
+  const manualSum =
+    (overrides.manualEntries?.[selected] ?? []).reduce((s, m) => s + m.hours, 0) || 0
+  const quota =
+    overrides.vacation[selected] ? 0 : overrides.vacationHalf[selected] ? 4 : 8
+
   return (
     <div className="space-y-[18px]">
       {/* 页头 */}
@@ -231,7 +328,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             {missedCount}
           </div>
           <div className="lbl">待补记（天）</div>
-          <div className="cap">{missedCount > 0 ? '红圈日期点开补记' : '本月没有漏记 👍'}</div>
+          <div className="cap">{missedCount > 0 ? `有 ${missedCount} 天漏记，点红点日期补记` : '本月没有漏记 👍'}</div>
         </div>
       </div>
 
@@ -265,7 +362,9 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             const sd = sheetByDate.get(date)
             const isSel = selected === date
             const isToday = isSameDay(d, now)
-            const isMiss = !!sd && (sd.dayType === 'workday' || sd.dayType === 'makeup') && sd.entries.length === 0
+            // 漏记只标过去的工作日（今天/未来保持安静态）
+            const isMiss =
+              !!sd && (sd.dayType === 'workday' || sd.dayType === 'makeup') && sd.entries.length === 0 && date < todayStr
             const isRest = !!sd && (sd.dayType === 'holiday' || sd.dayType === 'weekend')
             const isMakeup = sd?.dayType === 'makeup'
             return (
@@ -280,6 +379,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                   isRest ? 'rest' : '',
                 ].join(' ')}
                 onClick={() => setSelected(date)}
+                title={isMiss ? `${format(d, 'M月d日')}未填工时，点击补记` : undefined}
               >
                 <span className="d">{format(d, 'd')}</span>
                 {isMakeup && <span className="tag tag-makeup">班</span>}
@@ -299,6 +399,16 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               </button>
             )
           })}
+        </div>
+        {/* 图例：漏记项仅在本月存在漏记时显示，避免常态占位 */}
+        <div className="wb-ts-legend">
+          {missedCount > 0 && (
+            <i><span className="dot-red" />漏记（昨天及以前没填）</i>
+          )}
+          <i><span className="sq today" />今天</i>
+          <i style={{ color: 'var(--wb-warn)' }}>班 = 调休上班</i>
+          <i style={{ color: 'var(--wb-warn)' }}>智 = 智能推导</i>
+          <i style={{ color: 'var(--wb-success)' }}>休 = 休假</i>
         </div>
       </div>
 
@@ -348,34 +458,60 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
           >
             <span className="knob" />
           </button>
-          <span className="hint">{autoDerive ? '开：从待办/区间自动推导' : '关：每天手动录入工时条目'}</span>
+          <span className="hint">{autoDerive ? '开：本月从待办/区间自动推导' : '关：本月每天手动录入（仅影响本月）'}</span>
+        </div>
+
+        {/* 每日提醒开关：17:30 还没录当天工时 → 台小二企微私聊提醒（自愿开通，存服务端） */}
+        <div className="wb-ts-derive-row">
+          <span className="lbl">每日提醒</span>
+          <button
+            className={`wb-switch ${remindEnabled === true ? 'on' : ''}`}
+            role="switch"
+            aria-checked={remindEnabled === true}
+            aria-label="每日 17:30 工时提醒开关"
+            disabled={!token || remindEnabled === null}
+            onClick={toggleRemind}
+          >
+            <span className="knob" />
+          </button>
+          <span className="hint">
+            {!token
+              ? '登录后可开启：17:30 没录工时时由台小二企微私聊提醒'
+              : remindEnabled === null
+                ? '加载中…'
+                : remindEnabled
+                  ? '开：工作日 17:30 还没录当天工时，台小二企微私聊提醒你'
+                  : '关：开启后工作日 17:30 没录工时，台小二企微私聊提醒'}
+          </span>
         </div>
 
         {/* 归属需求手动指定（自动模式下可选；指定后当天工时全归该需求。手动模式改用下方条目编辑器） */}
         {autoDerive && selectedSheet && (selectedSheet.dayType === 'workday' || selectedSheet.dayType === 'makeup') && !overrides.vacation[selected] && (
           <div className="wb-ts-attr-row">
             <span>归属需求</span>
-            <select
-              value={overrides.attributions?.[selected] ?? ''}
-              onChange={(ev) => setAttribution(selected, ev.target.value)}
-              aria-label="手动指定归属需求"
-            >
-              <option value="">自动推导</option>
-              {linkableRequirements(requirements).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                    {r.projects?.[0]?.project ? `（${r.projects[0].project}）` : ''}
-                  </option>
-                ))}
-            </select>
+            <div style={{ flex: 1, minWidth: 0, maxWidth: 340 }}>
+              <WbSelect
+                value={overrides.attributions?.[selected] ?? ''}
+                options={reqOptions}
+                onChange={(v) => setAttribution(selected, v)}
+                placeholder="自动推导"
+                searchable
+                clearable
+                ariaLabel="手动指定归属需求"
+              />
+            </div>
           </div>
         )}
 
         {/* 手动模式条目编辑器：一天可加多条，各带时长，可关联需求或填自由文本 */}
         {!autoDerive && !overrides.vacation[selected] && (
           <div className="wb-ts-attr-row" style={{ display: 'block' }}>
-            <div className="mb-1.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
               <span>当天工时条目（以此为准，自动推导已关）</span>
+              {/* 今日合计：满额度变绿，不足 warn 色 */}
+              <b style={{ fontSize: 12, color: quota > 0 && manualSum >= quota ? 'var(--wb-brand-400)' : 'var(--wb-warn)' }}>
+                {manualSum}h / {quota}h
+              </b>
             </div>
             {(overrides.manualEntries?.[selected] ?? []).length === 0 ? (
               <p className="wb-todo-empty" style={{ margin: 0 }}>
@@ -385,29 +521,26 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               <ul className="wb-ts-entries">
                 {(overrides.manualEntries?.[selected] ?? []).map((m, i) => (
                   <li key={i} className="wb-ts-entry">
-                    <div className="wb-ts-entry-main" style={{ gap: 6, flexWrap: 'wrap' }}>
-                      <select
-                        value={m.reqId ?? ''}
-                        onChange={(ev) => {
-                          const reqId = ev.target.value
-                          if (reqId) {
-                            const r = requirements.find((x) => x.id === reqId)
-                            updateManualEntry(selected, i, { reqId, label: r?.name ?? '' })
-                          } else {
-                            // 切回自由文本：清掉需求，label 待用户填写
-                            updateManualEntry(selected, i, { reqId: undefined, label: '' })
-                          }
-                        }}
-                        aria-label="条目关联需求"
-                      >
-                        <option value="">自定义事项…</option>
-                        {linkableRequirements(requirements).map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                            {r.projects?.[0]?.project ? `（${r.projects[0].project}）` : ''}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="wb-ts-entry-main" style={{ flex: 1, minWidth: 0, flexWrap: 'nowrap' }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <WbSelect
+                          value={m.reqId ?? ''}
+                          options={reqOptions}
+                          onChange={(v) => {
+                            if (v) {
+                              const r = requirements.find((x) => x.id === v)
+                              updateManualEntry(selected, i, { reqId: v, label: r?.name ?? '' })
+                            } else {
+                              // 清除/切回自由文本：清掉需求，label 待用户填写
+                              updateManualEntry(selected, i, { reqId: undefined, label: '' })
+                            }
+                          }}
+                          placeholder="自定义事项…"
+                          searchable
+                          clearable
+                          ariaLabel="条目关联需求"
+                        />
+                      </div>
                       {!m.reqId && (
                         <input
                           type="text"
@@ -523,8 +656,13 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <b style={{ fontFamily: 'var(--wb-serif)' }}>当月工时汇总</b>
           <div className="flex gap-2">
-            <button className="wb-btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={copyTsv}>
-              {copied ? '✅ 已复制' : '复制工时（粘到日期列）'}
+            <button
+              className="wb-btn-ghost"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              title="复制 TSV 工时网格，可直接粘贴到 Excel/表格的日期列"
+              onClick={copyTsv}
+            >
+              {copied ? '✅ 已复制' : '复制工时'}
             </button>
             <button className="wb-btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={downloadCsv}>
               下载 CSV
@@ -540,7 +678,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                 <tr>
                   <th>事项</th>
                   {exportCols.map((d) => (
-                    <th key={d}>{d.slice(8)}</th>
+                    <th key={d} className={d === todayStr ? 'today-col' : ''}>{d.slice(8)}</th>
                   ))}
                   <th>合计</th>
                 </tr>
@@ -553,15 +691,24 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                       {r.project && <span className="proj-sub">{r.project}</span>}
                     </td>
                     {exportCols.map((d) => (
-                      <td key={d} className={r.perDay[d] ? 'on' : ''}>{r.perDay[d] || ''}</td>
+                      <td
+                        key={d}
+                        className={[
+                          r.perDay[d] ? heatCls(r.perDay[d]) : '',
+                          d === todayStr ? 'today-col' : '',
+                        ].join(' ').trim() || undefined}
+                      >
+                        {r.perDay[d] || ''}
+                      </td>
                     ))}
                     <td className="total-cell">{r.total}</td>
                   </tr>
                 ))}
                 <tr className="sum-row">
                   <td className="lbl-cell">合计</td>
+                  {/* 合计行是「账目」保持素底不取档；今天列保留微绿 */}
                   {exportCols.map((d) => (
-                    <td key={d} className="on">
+                    <td key={d} className={d === todayStr ? 'today-col' : undefined}>
                       {Math.round(sheet.rows.reduce((s, r) => s + (r.perDay[d] ?? 0), 0) * 10) / 10 || ''}
                     </td>
                   ))}

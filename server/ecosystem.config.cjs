@@ -37,5 +37,19 @@ module.exports = {
     env: {
       DATA_DIR: __dirname + '/data/',
     },
+  }, {
+    // 每天 17:30 工时提醒：已开通且当天未录工时的用户，经台小二企微私聊提醒
+    // autorestart:false —— 跑完即退，cron 到点再起一次
+    name: 'dev-workbench-timesheet-remind',
+    script: './scripts/timesheet-remind.mjs',
+    node_args: '--no-warnings',
+    cwd: __dirname,
+    instances: 1,
+    exec_mode: 'fork',
+    autorestart: false,
+    cron: '30 17 * * *',
+    env: {
+      DATA_DIR: __dirname + '/data/',
+    },
   }],
 }

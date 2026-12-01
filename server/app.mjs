@@ -11,6 +11,7 @@ import { createAuthRouter } from './routes/auth.mjs'
 import { createSyncRouter } from './routes/sync.mjs'
 import { createPushRouter } from './routes/push.mjs'
 import { createAiRouter } from './routes/ai.mjs'
+import { createTimesheetRouter } from './routes/timesheet.mjs'
 import { requireAuth } from './middleware/auth.mjs'
 
 /**
@@ -22,8 +23,9 @@ import { requireAuth } from './middleware/auth.mjs'
  * @param {import('./store/push-subscriptions.mjs').PushSubscriptionStore} deps.pushStore
  * @param {import('./store/ai-contexts.mjs').AiContextStore} [deps.aiStore] 缺省时 /api/ai 不挂载
  * @param {import('./lib/agent-client.mjs').runAgentTurn} [deps.aiRunner] 测试注入用，缺省真实 CLI 调用
+ * @param {import('./store/timesheet-reminders.mjs').TimesheetReminderStore} [deps.reminderStore] 缺省时 /api/timesheet 不挂载
  */
-export function createApp({ config, userStore, sessionStore, snapshotStore, pushStore, aiStore, aiHistoryStore, aiRunner }) {
+export function createApp({ config, userStore, sessionStore, snapshotStore, pushStore, aiStore, aiHistoryStore, aiRunner, reminderStore }) {
   const app = express()
   app.disable('x-powered-by')
   // nginx 反代一层；express-rate-limit 依赖它还原真实客户端 IP
@@ -70,6 +72,9 @@ export function createApp({ config, userStore, sessionStore, snapshotStore, push
   }
   if (aiStore) {
     app.use('/api/ai', createAiRouter({ config, aiStore, aiHistoryStore, requireAuth: auth, runAgentTurnFn: aiRunner }))
+  }
+  if (reminderStore) {
+    app.use('/api/timesheet', createTimesheetRouter({ reminderStore, requireAuth: auth }))
   }
 
   // ---- 404（v1：{ok:false,error:'not found'}）----

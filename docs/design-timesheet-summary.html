@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>当月工时汇总表 · 样式优化设计稿</title>
+<style>
+  :root {
+    --wb-bg: #0C1310;
+    --wb-bg-2: #0A100D;
+    --wb-surface: #111A16;
+    --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9;
+    --wb-ink-2: #A5AFA9;
+    --wb-ink-3: #6E7A73;
+    --wb-brand-900: #0A1712;
+    --wb-brand-700: #123527;
+    --wb-brand-600: #2A7056;
+    --wb-brand-500: #35836A;
+    --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441;
+    --wb-line: #22302A;
+    --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E;
+    --wb-success: #5BBF8A;
+    --wb-warn: #D9B36A;
+    --wb-heat-1: #14251D;
+    --wb-heat-2: #1D3A2C;
+    --wb-heat-3: #27563F;
+    --wb-heat-4: #2E7D52;
+    --wb-heat-5: #5BBF8A;
+    --wb-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--wb-bg); color: var(--wb-ink);
+    font-family: var(--wb-font);
+    padding: 40px 24px 80px; max-width: 1080px; margin: 0 auto;
+    line-height: 1.6;
+  }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--wb-ink-3); margin-bottom: 36px; }
+  h2 { font-size: 17px; font-weight: 700; margin: 44px 0 14px; padding-left: 10px; border-left: 3px solid var(--wb-brand-500); }
+  h2 .no { color: var(--wb-brand-400); margin-right: 8px; font-size: 14px; }
+  p.desc { font-size: 13.5px; color: var(--wb-ink-2); margin-bottom: 16px; }
+
+  .verdict { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px; }
+  .v { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px; padding: 16px; }
+  .v .ok { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-bottom: 10px; font-weight: 600; background: #173326; color: var(--wb-success); }
+  .v .fix { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-bottom: 10px; font-weight: 600; background: #33290F; color: var(--wb-warn); }
+  .v b { display: block; font-size: 13.5px; margin-bottom: 6px; }
+  .v span { font-size: 12.5px; color: var(--wb-ink-2); }
+  .v code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  /* ============ 表格 mock ============ */
+  .card { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; padding: 18px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .card-head b { font-size: 15px; font-weight: 700; }
+  .btns { display: flex; gap: 8px; }
+  .gb { padding: 4px 10px; font-size: 12px; border-radius: 8px; border: 1px solid var(--wb-line); background: transparent; color: var(--wb-ink-2); }
+  .tsv-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 12px; }
+  /* BEFORE：全网格线 */
+  .t-old th, .t-old td { border: 1px solid var(--wb-line); padding: 5px 7px; text-align: center; white-space: nowrap; }
+  .t-old th { font-size: 10.5px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); }
+  .t-old .lbl-cell { text-align: left; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .t-old .proj-sub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--wb-ink-3); }
+  .t-old td.on { background: var(--wb-surface-2); }
+  .t-old .total-cell { font-weight: 700; background: var(--wb-surface-2); }
+  .t-old .sum-row td { font-weight: 600; background: var(--wb-surface-2); }
+  /* AFTER：横线降噪 + 热力填充 */
+  .t-new { border-collapse: separate; border-spacing: 0; }
+  .t-new th, .t-new td {
+    padding: 6px 7px; text-align: center; white-space: nowrap;
+    border-bottom: 1px solid var(--wb-line);
+  }
+  .t-new thead th {
+    font-size: 10.5px; color: var(--wb-ink-3); font-weight: 600;
+    background: var(--wb-surface-2);
+    border-top: 1px solid var(--wb-line);
+    border-bottom: 1px solid var(--wb-line-2);
+  }
+  .t-new thead th:first-child { border-left: 1px solid var(--wb-line); border-radius: 9px 0 0 0; }
+  .t-new thead th:last-child { border-right: 1px solid var(--wb-line); border-radius: 0 9px 0 0; }
+  .t-new tbody tr:last-child td { border-bottom: none; }
+  .t-new .lbl-cell { text-align: left; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .t-new .proj-sub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--wb-ink-3); }
+  .t-new td.on { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .t-new td.h1 { background: var(--wb-heat-1); }
+  .t-new td.h2 { background: var(--wb-heat-2); }
+  .t-new td.h3 { background: var(--wb-heat-3); color: var(--wb-ink); }
+  .t-new td.h4 { background: var(--wb-heat-4); color: #fff; }
+  .t-new td.h5 { background: var(--wb-heat-5); color: #0A1712; }
+  .t-new .today-col { background: rgba(53,131,106,.10); }
+  .t-new thead .today-col { color: var(--wb-brand-400); background: rgba(53,131,106,.16); font-weight: 700; }
+  .t-new .total-cell { font-weight: 700; font-variant-numeric: tabular-nums; background: rgba(53,131,106,.12); color: var(--wb-brand-400); border-left: 1px solid var(--wb-line-2); }
+  .t-new .sum-row td { font-weight: 700; background: var(--wb-surface-2); border-top: 1px solid var(--wb-line-2); }
+  .t-new .sum-row .total-cell { background: rgba(53,131,106,.16); }
+  .t-new tbody tr:not(.sum-row):hover td { background-color: var(--wb-surface-2); }
+  .t-new tbody tr:not(.sum-row):hover td[class*="h"] { filter: brightness(1.25); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--wb-surface); border-radius: 12px; overflow: hidden; border: 1px solid var(--wb-line); }
+  .spec th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); border-bottom: 1px solid var(--wb-line); }
+  .spec td { padding: 10px 14px; border-bottom: 1px solid var(--wb-line); color: var(--wb-ink-2); vertical-align: top; }
+  .spec tr:last-child td { border-bottom: none; }
+  .spec td b { color: var(--wb-ink); font-weight: 600; }
+  .spec code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+  .swatch { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+  pre {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line); border-radius: 12px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.7;
+    overflow-x: auto; font-family: 'JetBrains Mono', Menlo, monospace;
+    color: var(--wb-ink-2); white-space: pre;
+  }
+  pre .c { color: var(--wb-ink-3); }
+  pre .k { color: var(--wb-brand-400); }
+  pre .v { color: var(--wb-accent); }
+  .note { font-size: 12.5px; color: var(--wb-ink-3); margin-top: 10px; }
+  @media (max-width: 760px) { .verdict { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>当月工时汇总表 · 样式优化设计稿</h1>
+<div class="meta">适用：TimesheetView 汇总表（wb-ts-table）· 逻辑零改动 · 暗色主题 · 2026-12-01 · 结论：骨架保留，四处样式升级</div>
+
+<h2><span class="no">01</span>评估结论：不动结构，改四处样式</h2>
+<div class="verdict">
+  <div class="v">
+    <span class="ok">保留</span>
+    <b>表结构 / 合计行 / 导出按钮都合理</b>
+    <span>「事项 × 日期网格 + 合计列 + 合计行」的骨架就是这类工时表的标准解法，复制 TSV / 下载 CSV 的高频操作放表头右侧也对。<b>逻辑与 DOM 结构零改动</b>，只动 CSS 和一个 class 计算。</span>
+  </div>
+  <div class="v">
+    <span class="fix">问题 ①</span>
+    <b>有数据的格子几乎看不出来</b>
+    <span><code>td.on</code> 的底色 <code>--wb-surface-2</code> 和表头底色一模一样——截图里 23 个格子只有 4 个有数，但扫一眼完全分不清哪些填了。<b>这是最需要改的一处</b>：改成热力色阶填充。</span>
+  </div>
+  <div class="v">
+    <span class="fix">问题 ②</span>
+    <b>全网格线太「Excel」</b>
+    <span>每个单元格都有 1px 边框，31 列 × N 行全是线，视觉噪音大，弱化了真正的数据。改为「只留水平行线 + 表头上下加重」的报表式分割。</span>
+  </div>
+  <div class="v">
+    <span class="fix">问题 ③④</span>
+    <b>合计无强调 · 横滚无锚点</b>
+    <span>合计列/合计行与普通数据格同为 surface-2，没有层级；<code>min-width: 720px</code> 在窄屏必然横向滚动，但事项列和表头不固定，滚起来就迷路。补 sticky 首列与表头。</span>
+  </div>
+</div>
+
+<h2><span class="no">02</span>Before / After（截取前 8 个工作日）</h2>
+<div style="display:grid; grid-template-columns:1fr; gap:14px;">
+  <div class="card">
+    <div style="font-size:12px; font-weight:700; color:var(--wb-danger); margin-bottom:12px;">BEFORE · 全网格线 + 数据格与表头同色</div>
+    <div class="tsv-wrap">
+      <table class="t-old">
+        <thead><tr><th>事项</th><th>01</th><th>02</th><th>03</th><th>04</th><th>07</th><th>08</th><th>09</th><th>10</th><th>合计</th></tr></thead>
+        <tbody>
+          <tr><td class="lbl-cell">三方券码码修复<span class="proj-sub">icare-zfl-febase</span></td><td class="on">4</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="total-cell">4</td></tr>
+          <tr><td class="lbl-cell">快手27年优化-前端<span class="proj-sub">icare-zfl-febase</span></td><td class="on">4</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="total-cell">4</td></tr>
+          <tr class="sum-row"><td class="lbl-cell">合计</td><td class="on">8</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="total-cell">8</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">有数的格子（surface-2）和表头同色；31 列全网格线；合计列无强调。</div>
+  </div>
+  <div class="card">
+    <div style="font-size:12px; font-weight:700; color:var(--wb-success); margin-bottom:12px;">AFTER · 行线降噪 + 热力填充 + 合计品牌 tint + 今天列高亮</div>
+    <div class="tsv-wrap">
+      <table class="t-new">
+        <thead><tr><th>事项</th><th>01</th><th>02</th><th>03</th><th>04</th><th class="today-col">07</th><th>08</th><th>09</th><th>10</th><th>合计</th></tr></thead>
+        <tbody>
+          <tr><td class="lbl-cell">三方券码码修复<span class="proj-sub">icare-zfl-febase</span></td><td class="on h4">4</td><td class="today-col on h2">2</td><td></td><td class="on h1">1</td><td class="today-col on h3">3</td><td></td><td class="on h5">8</td><td></td><td class="total-cell">18</td></tr>
+          <tr><td class="lbl-cell">快手27年优化-前端<span class="proj-sub">icare-zfl-febase</span></td><td class="on h4">4</td><td class="today-col on h1">1</td><td class="on h2">2</td><td></td><td class="today-col on h1">1</td><td class="on h3">3</td><td class="on h1">0.5</td><td></td><td class="total-cell">11.5</td></tr>
+          <tr class="sum-row"><td class="lbl-cell">合计</td><td>8</td><td class="today-col">3</td><td>2</td><td>1</td><td class="today-col">4</td><td>3</td><td>8.5</td><td></td><td class="total-cell">29.5</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">格子深浅 = 当日工时多少（与月历/待办热力图同一色阶）；今天列微绿贯穿；合计列淡绿 + 加重分割；合计行顶边加重。</div>
+  </div>
+</div>
+
+<h2><span class="no">03</span>热力分档规则（复用现有 --wb-heat-*）</h2>
+<table class="spec">
+  <tr><th>当日工时</th><th>档位 / 底色</th><th>说明</th></tr>
+  <tr><td><b>0.5 ~ 1h</b></td><td><span class="swatch"><i style="background:var(--wb-heat-1)"></i>h1</span> <code>--wb-heat-1</code></td><td rowspan="5">与月历热力图色阶同源，全站「颜色深 = 投入多」一种语言；数字颜色：h3 以上深底配 <code>--wb-ink</code> / 白 / 深墨保证对比</td></tr>
+  <tr><td><b>2 ~ 3h</b></td><td><span class="swatch"><i style="background:var(--wb-heat-2)"></i>h2</span> <code>--wb-heat-2</code></td></tr>
+  <tr><td><b>3.5 ~ 5h</b></td><td><span class="swatch"><i style="background:var(--wb-heat-3)"></i>h3</span> <code>--wb-heat-3</code></td></tr>
+  <tr><td><b>5.5 ~ 7h</b></td><td><span class="swatch"><i style="background:var(--wb-heat-4)"></i>h4</span> <code>--wb-heat-4</code> 白字</td></tr>
+  <tr><td><b>≥ 8h（满勤）</b></td><td><span class="swatch"><i style="background:var(--wb-heat-5)"></i>h5</span> <code>--wb-heat-5</code> 深墨字</td></tr>
+</table>
+<p class="note">分档阈值 [我定的] 可在前端调；<code>td.on</code> 判定逻辑不变，只是由「有值 → surface-2」升级为「有值 → 按小时取档」。CSV/TSV 导出不受影响（纯展示层）。</p>
+
+<h2><span class="no">04</span>状态规范表</h2>
+<table class="spec">
+  <tr><th>元素</th><th>现状</th><th>改为</th></tr>
+  <tr><td><b>单元格边框</b></td><td>全网格线 1px</td><td>只留水平行线（<code>border-bottom</code>）；表头上下加重一档（<code>--wb-line-2</code>）；末行无线；表格容器圆角 9px 收边</td></tr>
+  <tr><td><b>数据格</b></td><td><code>.on</code> = surface-2（与表头同色）</td><td><code>.h1~.h5</code> 热力填充 + <code>font-weight: 600</code> + tabular-nums</td></tr>
+  <tr><td><b>合计列</b></td><td>surface-2，无层级</td><td>淡绿 tint（<code>rgba(53,131,106,.12)</code>）+ 品牌字 + 左侧加重分割线</td></tr>
+  <tr><td><b>合计行</b></td><td>surface-2</td><td>顶部加重分割线（<code>--wb-line-2</code>）+ 700 字重 + 同款淡绿 tint</td></tr>
+  <tr><td><b>今天列</b></td><td>无</td><td>整列 <code>rgba(53,131,106,.10)</code> 微底，表头日期变品牌色——与月历「今天」呼应，复制粘贴时也方便定位</td></tr>
+  <tr><td><b>事项列</b></td><td>600 字重 + proj-sub 灰字</td><td>不变；项目名可改为 chip（与月历 <code>.proj</code> 同款），可选</td></tr>
+  <tr><td><b>行 hover</b></td><td>无</td><td>数据行 hover 整行 surface-2（热力格 brightness 1.25）</td></tr>
+  <tr><td><b>横滚</b></td><td>wrap 可滚，无锚点</td><td>事项列与表头 <code>position: sticky</code>（首列 left:0 带右分割线，表头 top:0），窄屏滚动不迷路</td></tr>
+  <tr><td><b>表头按钮</b></td><td>两个 ghost</td><td>「复制工时（粘到日期列）」→「复制工时」+ <code>title</code> 说明，缩短按钮宽度；其余不变</td></tr>
+</table>
+
+<h2><span class="no">05</span>改动点（可直接抄）</h2>
+<pre><span class="c">/* ① 表格骨架：全网格线 → 行线降噪（替换 index.css:2054-2060） */</span>
+.wb-ts-table { <span class="k">border-collapse</span>: separate; <span class="k">border-spacing</span>: 0; <span class="k">width</span>: 100%; <span class="k">min-width</span>: 720px; <span class="k">font-size</span>: 12px; }
+.wb-ts-table th, .wb-ts-table td { <span class="k">padding</span>: 6px 7px; <span class="k">text-align</span>: center; <span class="k">white-space</span>: nowrap; <span class="k">border-bottom</span>: 1px solid <span class="v">var(--wb-line)</span>; }
+.wb-ts-table th { <span class="k">font-size</span>: 10.5px; <span class="k">color</span>: <span class="v">var(--wb-ink-3)</span>; <span class="k">font-weight</span>: 600; <span class="k">background</span>: <span class="v">var(--wb-surface-2)</span>; <span class="k">border-top</span>: 1px solid <span class="v">var(--wb-line)</span>; <span class="k">border-bottom</span>: 1px solid <span class="v">var(--wb-line-2)</span>; }
+.wb-ts-table tbody tr:last-child td { <span class="k">border-bottom</span>: none; }
+
+<span class="c">/* ② 数据格热力填充（替换 td.on）—— TSX 侧把 class 由 on 改为 heat-N */</span>
+.wb-ts-table td.heat-1 { <span class="k">background</span>: <span class="v">var(--wb-heat-1)</span>; }
+.wb-ts-table td.heat-2 { <span class="k">background</span>: <span class="v">var(--wb-heat-2)</span>; }
+.wb-ts-table td.heat-3 { <span class="k">background</span>: <span class="v">var(--wb-heat-3)</span>; }
+.wb-ts-table td.heat-4 { <span class="k">background</span>: <span class="v">var(--wb-heat-4)</span>; <span class="k">color</span>: <span class="v">#fff</span>; }
+.wb-ts-table td.heat-5 { <span class="k">background</span>: <span class="v">var(--wb-heat-5)</span>; <span class="k">color</span>: <span class="v">#0A1712</span>; }
+.wb-ts-table td[class^=<span class="v">'heat'</span>] { <span class="k">font-weight</span>: 600; <span class="k">font-variant-numeric</span>: tabular-nums; }
+
+<span class="c">/* ③ 合计列 / 行 / 今天列 */</span>
+.wb-ts-table .total-cell { <span class="k">font-weight</span>: 700; <span class="k">background</span>: <span class="v">rgba(53,131,106,.12)</span>; <span class="k">color</span>: <span class="v">var(--wb-brand-400)</span>; <span class="k">border-left</span>: 1px solid <span class="v">var(--wb-line-2)</span>; }
+.wb-ts-table .sum-row td { <span class="k">font-weight</span>: 700; <span class="k">background</span>: <span class="v">var(--wb-surface-2)</span>; <span class="k">border-top</span>: 1px solid <span class="v">var(--wb-line-2)</span>; }
+.wb-ts-table .today-col { <span class="k">background</span>: <span class="v">rgba(53,131,106,.10)</span>; }
+.wb-ts-table th.today-col { <span class="k">color</span>: <span class="v">var(--wb-brand-400)</span>; <span class="k">font-weight</span>: 700; }
+
+<span class="c">/* ④ sticky 首列与表头（窄屏横滚不迷路） */</span>
+.wb-ts-table th { <span class="k">position</span>: sticky; <span class="k">top</span>: 0; <span class="k">z-index</span>: 1; }
+.wb-ts-table td.lbl-cell, .wb-ts-table th:first-child { <span class="k">position</span>: sticky; <span class="k">left</span>: 0; <span class="k">z-index</span>: 2; <span class="k">background</span>: <span class="v">var(--wb-surface)</span>; }
+.wb-ts-table th:first-child { <span class="k">z-index</span>: 3; }
+
+<span class="c">// ⑤ TSX（TimesheetView.tsx:556 与 :565 附近）：td class 计算加档位</span>
+<span class="k">function</span> heatCls(h: number): string {
+  <span class="k">if</span> (h &lt;= 0) <span class="k">return</span> <span class="v">''</span>
+  <span class="k">if</span> (h &lt;= 1) <span class="k">return</span> <span class="v">'heat-1'</span>
+  <span class="k">if</span> (h &lt;= 3) <span class="k">return</span> <span class="v">'heat-2'</span>
+  <span class="k">if</span> (h &lt;= 5) <span class="k">return</span> <span class="v">'heat-3'</span>
+  <span class="k">if</span> (h &lt; 8)  <span class="k">return</span> <span class="v">'heat-4'</span>
+  <span class="k">return</span> <span class="v">'heat-5'</span>
+}
+<span class="c">// 数据格：className={r.perDay[d] ? heatCls(r.perDay[d]) : ''}</span>
+<span class="c">// 合计行日期格：同理按当日合计取档（或保持素底，二选一）</span>
+<span class="c">// 今天列：d === todayStr 时给 th/td 追加 'today-col'</span></pre>
+
+<p class="note">浅色主题零适配：<code>--wb-heat-*</code> 两套主题都有定义（浅色为绿色渐进 tint）。合计行日期格建议保持素底不取档——合计行是「账目」，热力是「投入」，混用会降低合计行的可读性。</p>
+
+</body>
+</html>

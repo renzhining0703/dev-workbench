@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES } from './timesheet'
+import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays } from './timesheet'
 import type { Requirement, TodoItem } from '../types'
 
 /** 模拟「整月已过完」的历史月视角：区间/智能推导对全月生效 */
@@ -529,5 +529,33 @@ describe('scaleManualEntries 补足到 8h（无快照旧数据退半休）', () 
 
   it('2.5+1.5（合 4）→ 5+3（合 8，比例保留）', () => {
     expect(scaleManualEntries(list([2.5, 1.5]), 8).map((m) => m.hours)).toEqual([5, 3])
+  })
+})
+
+describe('每日提醒口径：isDayFilled / listRestDays', () => {
+  const day = (labels: string[]) => ({ date: '2026-12-02', dayType: 'workday' as const, holidayName: null, entries: labels.map((l) => ({ label: l, source: 'manual' as const, hours: 1 })) })
+  const restOnly = { date: '2026-12-02', dayType: 'workday' as const, holidayName: null, entries: [{ label: '休假', source: 'rest' as const, hours: 4 }] }
+
+  it('有任意工作条目 → 已填；不看自动推导开关', () => {
+    expect(isDayFilled(day(['需求A']), false)).toBe(true)
+    expect(isDayFilled(day(['需求A', '需求B']), false)).toBe(true)
+  })
+
+  it('休全天 → 已填；只有休半天（仅休假条目）→ 未填', () => {
+    expect(isDayFilled(restOnly, true)).toBe(true)
+    expect(isDayFilled({ ...restOnly, entries: [] }, true)).toBe(true)
+    expect(isDayFilled(restOnly, false)).toBe(false)
+  })
+
+  it('完全没数据 → 未填', () => {
+    expect(isDayFilled(undefined, false)).toBe(false)
+    expect(isDayFilled(day([]), false)).toBe(false)
+  })
+
+  it('listRestDays：含周末与法定节假日，调休上班日不算', () => {
+    // 2027 元旦：1/1(五)-1/3(日) 放假；窗口 12-28(一)~01-10(日)
+    const rest = listRestDays('2026-12-28', 14)
+    expect(rest).toEqual(['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10'])
+    expect(rest).not.toContain('2026-12-31') // 周四工作日
   })
 })

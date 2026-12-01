@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工时条目编辑区 + 公共下拉组件设计稿</title>
+<style>
+  :root {
+    --wb-bg: #0C1310;
+    --wb-bg-2: #0A100D;
+    --wb-surface: #111A16;
+    --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9;
+    --wb-ink-2: #A5AFA9;
+    --wb-ink-3: #6E7A73;
+    --wb-brand-900: #0A1712;
+    --wb-brand-700: #123527;
+    --wb-brand-600: #2A7056;
+    --wb-brand-500: #35836A;
+    --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441;
+    --wb-line: #22302A;
+    --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E;
+    --wb-danger-soft: #3A231E;
+    --wb-success: #5BBF8A;
+    --wb-warn: #D9B36A;
+    --wb-shadow-lg: 0 12px 32px rgba(0,0,0,.45);
+    --wb-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--wb-bg); color: var(--wb-ink);
+    font-family: var(--wb-font);
+    padding: 40px 24px 80px; max-width: 1080px; margin: 0 auto;
+    line-height: 1.6;
+  }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--wb-ink-3); margin-bottom: 36px; }
+  h2 { font-size: 17px; font-weight: 700; margin: 44px 0 14px; padding-left: 10px; border-left: 3px solid var(--wb-brand-500); }
+  h2 .no { color: var(--wb-brand-400); margin-right: 8px; font-size: 14px; }
+  p.desc { font-size: 13.5px; color: var(--wb-ink-2); margin-bottom: 16px; }
+
+  .issues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .issue { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px; padding: 16px; }
+  .issue .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-bottom: 10px; font-weight: 600; background: #33290F; color: var(--wb-warn); }
+  .issue b { display: block; font-size: 13.5px; margin-bottom: 6px; }
+  .issue span { font-size: 12.5px; color: var(--wb-ink-2); }
+  .issue code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ba .col { border-radius: 12px; padding: 16px; border: 1px solid var(--wb-line); background: var(--wb-surface); }
+  .ba .col.after { border-color: var(--wb-brand-600); }
+  .ba .label { font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+  .ba .before .label { color: var(--wb-danger); }
+  .ba .after .label { color: var(--wb-success); }
+  .ba .note { font-size: 11.5px; color: var(--wb-ink-3); margin-top: 10px; }
+
+  /* ============ 条目行 mock ============ */
+  .entry-old { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--wb-surface-2); margin-bottom: 8px; }
+  .sel-old {
+    width: 112px; height: 30px; padding: 0 8px;
+    border: 1px solid var(--wb-line); border-radius: 8px;
+    background: var(--wb-surface-2); color: var(--wb-ink);
+    font-size: 12px; display: inline-flex; align-items: center; justify-content: space-between;
+    color: var(--wb-ink-2); white-space: nowrap; overflow: hidden;
+  }
+  .sel-old .arr { font-size: 9px; color: var(--wb-ink-3); }
+  .hours-old { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .hours-old .num { width: 56px; text-align: center; border: 1px solid var(--wb-line); border-radius: 8px; background: transparent; color: var(--wb-ink); padding: 4px 6px; font-size: 13px; }
+  .hours-old span { font-size: 11px; color: var(--wb-ink-3); }
+  .del-old { border: 1px solid var(--wb-line); border-radius: 8px; background: transparent; color: var(--wb-ink-3); padding: 3px 9px; font-size: 12px; }
+  .add-old { display: flex; justify-content: center; margin-top: 12px; }
+  .add-btn { border: none; border-radius: 8px; background: var(--wb-brand-600); color: #F6EFDF; padding: 6px 20px; font-size: 12.5px; font-weight: 600; }
+
+  /* AFTER 条目行 */
+  .entry { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--wb-surface-2); margin-bottom: 8px; }
+  /* ============ WbSelect mock ============ */
+  .wsel { position: relative; flex: 1; min-width: 0; }
+  .wsel-trigger {
+    height: 32px; padding: 0 10px;
+    border: 1px solid var(--wb-line-2); border-radius: 9px;
+    background: var(--wb-surface); color: var(--wb-ink);
+    font-size: 12.5px; display: flex; align-items: center; gap: 8px;
+    white-space: nowrap; overflow: hidden;
+  }
+  .wsel-trigger .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wsel-trigger .txt.ph { color: var(--wb-ink-3); }
+  .wsel-trigger .chev { font-size: 9px; color: var(--wb-ink-3); flex-shrink: 0; }
+  .wsel-trigger.open { border-color: var(--wb-brand-500); box-shadow: 0 0 0 3px rgba(42,112,86,.13); }
+  .wsel-trigger.has-val { border-color: rgba(53,131,106,.45); }
+  .wsel-trigger.has-val .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--wb-brand-500); flex-shrink: 0; }
+  .wsel-pop {
+    position: absolute; top: 36px; left: 0; right: -120px; z-index: 5;
+    background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px;
+    box-shadow: var(--wb-shadow-lg); padding: 4px;
+  }
+  .wsel-search {
+    margin: 2px 2px 6px; height: 30px; border: 1px solid var(--wb-line-2); border-radius: 8px;
+    display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: var(--wb-ink-3); gap: 6px;
+  }
+  .wsel-group { padding: 6px 10px 3px; font-size: 10px; letter-spacing: .08em; color: var(--wb-ink-3); }
+  .wsel-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; font-size: 12.5px; color: var(--wb-ink);
+  }
+  .wsel-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wsel-item .desc { font-size: 10.5px; color: var(--wb-ink-3); flex-shrink: 0; }
+  .wsel-item:hover { background: var(--wb-surface-2); }
+  .wsel-item.sel { background: rgba(53,131,106,.14); color: var(--wb-brand-400); font-weight: 600; }
+  .wsel-item .ck { font-size: 11px; color: var(--wb-brand-400); flex-shrink: 0; }
+  .wsel-item.clear { color: var(--wb-ink-3); }
+
+  .hours { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .hours .num { width: 56px; text-align: center; border: 1px solid var(--wb-line); border-radius: 8px; background: var(--wb-surface); color: var(--wb-ink); padding: 5px 6px; font-size: 13px; }
+  .hours span { font-size: 11px; color: var(--wb-ink-3); }
+  .del { border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--wb-ink-3); padding: 4px 8px; font-size: 12px; }
+
+  /* ============ 整卡 mock ============ */
+  .card { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; padding: 18px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .card-head b { font-size: 15px; }
+  .card-head .wd { font-size: 12px; color: var(--wb-ink-3); margin-left: 8px; font-weight: 400; }
+  .seg { display: inline-flex; border: 1px solid var(--wb-line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; background: transparent; padding: 5px 12px; font-size: 12px; color: var(--wb-ink-2); border-right: 1px solid var(--wb-line); }
+  .seg button:last-child { border-right: none; }
+  .seg button.active { background: var(--wb-brand-600); color: #F6EFDF; font-weight: 600; }
+  .derive { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--wb-ink-2); }
+  .switch { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--wb-line); }
+  .switch .knob { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--wb-ink-3); }
+  .switch.on { background: var(--wb-brand-600); }
+  .switch.on .knob { left: auto; right: 2px; background: #F6EFDF; }
+  .lbl-sec { margin: 14px 0 8px; font-size: 12px; font-weight: 600; color: var(--wb-ink); }
+  .footnote { margin-top: 12px; font-size: 11px; color: var(--wb-ink-3); line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--wb-surface); border-radius: 12px; overflow: hidden; border: 1px solid var(--wb-line); }
+  th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); border-bottom: 1px solid var(--wb-line); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--wb-line); color: var(--wb-ink-2); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td b { color: var(--wb-ink); font-weight: 600; }
+  td code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  pre {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line); border-radius: 12px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.7;
+    overflow-x: auto; font-family: 'JetBrains Mono', Menlo, monospace;
+    color: var(--wb-ink-2); white-space: pre;
+  }
+  pre .c { color: var(--wb-ink-3); }
+  pre .k { color: var(--wb-brand-400); }
+  pre .v { color: var(--wb-accent); }
+  .note { font-size: 12.5px; color: var(--wb-ink-3); margin-top: 10px; }
+  @media (max-width: 760px) { .issues, .ba { grid-template-columns: 1fr; } .wsel-pop { right: 0; } }
+</style>
+</head>
+<body>
+
+<h1>工时条目编辑区 + 公共下拉组件设计稿</h1>
+<div class="meta">适用：TimesheetView 单日明细卡（条目编辑器 + 归属需求）· 交付物：公共组件 &lt;WbSelect&gt; · 暗色主题 · 2026-12-01</div>
+
+<h2><span class="no">01</span>现状诊断</h2>
+<div class="issues">
+  <div class="issue">
+    <span class="tag">原生 select</span>
+    <b>两处下拉都是浏览器自带样式</b>
+    <span><code>TimesheetView.tsx:372</code>（归属需求）与 <code>:403</code>（条目关联需求）用原生 <code>&lt;select&gt;</code>：option 弹层是系统样式（暗色主题下白底黑字）、箭头系统渲染、长需求名截断不可控，与整体设计语言完全脱节。</span>
+  </div>
+  <div class="issue">
+    <span class="tag">布局松散</span>
+    <b>条目行左右失衡</b>
+    <span>下拉框固定 ~112px 挤在左上角，右侧大片空白；自定义事项还要再 wrap 出第二个输入框，行高不一致。建议下拉占满剩余宽度（<code>flex: 1</code>），一行内对齐。</span>
+  </div>
+  <div class="issue">
+    <span class="tag">重复建设</span>
+    <b>站内已有两种选择器形态</b>
+    <span>TodoRow 关联需求用的是自研弹框 <code>wb-req-picker</code>（带需求名+状态），工时页却用原生 select——同是「选需求」两种交互。公共组件以 <code>wb-req-picker</code> 的信息结构为参考统一。</span>
+  </div>
+  <div class="issue">
+    <span class="tag">可发现性</span>
+    <b>需求多时原生 select 无法搜索</b>
+    <span>可关联需求可能上百条，原生 select 只能滚动翻找。自定义组件需支持搜索 + 按项目分组，长列表才可用。</span>
+  </div>
+</div>
+
+<h2><span class="no">02</span>公共组件 &lt;WbSelect&gt; 设计</h2>
+<p class="desc">触发器 + 弹层两部分。默认关闭态与打开态（含搜索、分组、选中态、清除项）：</p>
+<div class="ba">
+  <div class="col">
+    <div class="label" style="color:var(--wb-ink-2)">关闭态 · 触发器</div>
+    <div style="display:flex; flex-direction:column; gap:10px; max-width:340px;">
+      <div class="wsel-trigger"><span class="txt ph">自定义事项…</span><span class="chev">▾</span></div>
+      <div class="wsel-trigger has-val"><span class="dot"></span><span class="txt">登录接口改造-icare-forms</span><span class="chev">▾</span></div>
+      <div class="wsel-trigger" style="opacity:.45"><span class="txt">禁用态</span><span class="chev">▾</span></div>
+    </div>
+    <div class="note">触发器与 <code>wb-input</code> 同族：surface 底、line-2 描边、radius 9；有值时左侧加品牌圆点 + 描边微绿提示「已关联」；无值时显示 placeholder 灰字。</div>
+  </div>
+  <div class="col after">
+    <div class="label">打开态 · 弹层（含搜索/分组/选中）</div>
+    <div style="position:relative; max-width:340px;">
+      <div class="wsel-trigger open"><span class="txt">登录接口改造-icare-fo…</span><span class="chev" style="color:var(--wb-brand-400)">▴</span></div>
+      <div class="wsel-pop">
+        <div class="wsel-search">🔍 搜索需求名或项目…</div>
+        <div class="wsel-item sel"><span class="name">登录接口改造-icare-forms</span><span class="ck">✓</span></div>
+        <div class="wsel-group">ICARE-FORMS</div>
+        <div class="wsel-item"><span class="name">年度账单 H5</span><span class="desc">3 项待办</span></div>
+        <div class="wsel-item"><span class="name">金刚区标签渲染</span><span class="desc">1 项待办</span></div>
+        <div class="wsel-group">ICARE-HEALTH</div>
+        <div class="wsel-item"><span class="name">报告导出优化</span><span class="desc">—</span></div>
+        <div class="wsel-item clear">✕ 清除选择（回到自定义事项）</div>
+      </div>
+    </div>
+    <div class="note">弹层宽 = 触发器宽（最小 240px，向右展开允许溢出）；顶部搜索框（<code>searchable</code>）；按项目分组（<code>group</code>）；选中项品牌 tint + ✓；底部「清除」项替代原生 select 的空 option。</div>
+  </div>
+</div>
+
+<h2><span class="no">03</span>条目编辑区 Before / After</h2>
+<div class="ba">
+  <div class="col before">
+    <div class="label">BEFORE · 现在（原生 select 固定宽）</div>
+    <div class="entry-old">
+      <div class="sel-old">自定义事项… <span class="arr">▾</span></div>
+      <div class="hours-old"><div class="num">4</div><span>h</span><button class="del-old">✕</button></div>
+    </div>
+    <div class="entry-old">
+      <div class="sel-old">自定义事项… <span class="arr">▾</span></div>
+      <div class="hours-old"><div class="num">4</div><span>h</span><button class="del-old">✕</button></div>
+    </div>
+    <div class="add-old"><button class="add-btn">+ 添加一条</button></div>
+    <div class="note">下拉 112px 孤悬左侧，右侧空白；选中需求名超宽即被系统截断；option 弹层是系统样式。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · WbSelect 占满 + 一行对齐</div>
+    <div class="entry">
+      <div class="wsel"><div class="wsel-trigger"><span class="txt ph">自定义事项…</span><span class="chev">▾</span></div></div>
+      <div class="hours"><div class="num">4</div><span>h</span><button class="del">✕</button></div>
+    </div>
+    <div class="entry">
+      <div class="wsel"><div class="wsel-trigger has-val"><span class="dot"></span><span class="txt">登录接口改造-icare-forms</span><span class="chev">▾</span></div></div>
+      <div class="hours"><div class="num">4</div><span>h</span><button class="del">✕</button></div>
+    </div>
+    <div class="add-old"><button class="add-btn">+ 添加一条</button></div>
+    <div class="note">选择器 <code>flex:1</code> 吃满剩余宽度（长名 truncate + title 提示）；选需求/自定义两态视觉区分（品牌圆点）；关联后隐藏自由文本输入框；时长与删除位置不变。</div>
+  </div>
+</div>
+
+<h2><span class="no">04</span>整卡效果</h2>
+<div class="card">
+  <div class="card-head">
+    <b>12月1日<span class="wd">周二</span></b>
+    <div class="seg"><button class="active">不休假</button><button>休半天</button><button>休全天</button></div>
+  </div>
+  <div class="derive">
+    <span style="font-weight:600; color:var(--wb-ink)">自动推导</span>
+    <div class="switch"><span class="knob"></span></div>
+    <span>开：从待办/区间自动推导</span>
+  </div>
+  <div class="lbl-sec">当天工时条目（以此为准，自动推导已关）</div>
+  <div class="entry">
+    <div class="wsel"><div class="wsel-trigger has-val"><span class="dot"></span><span class="txt">登录接口改造-icare-forms</span><span class="chev">▾</span></div></div>
+    <div class="hours"><div class="num">4</div><span>h</span><button class="del">✕</button></div>
+  </div>
+  <div class="entry">
+    <div class="wsel"><div class="wsel-trigger has-val"><span class="dot"></span><span class="txt">自定义 · 快手年度账单联调</span><span class="chev">▾</span></div></div>
+    <div class="hours"><div class="num">3.5</div><span>h</span><button class="del">✕</button></div>
+  </div>
+  <div class="entry">
+    <div class="wsel"><div class="wsel-trigger"><span class="txt ph">自定义事项…</span><span class="chev">▾</span></div></div>
+    <div class="hours"><div class="num">0.5</div><span>h</span><button class="del">✕</button></div>
+  </div>
+  <div class="add-old"><button class="add-btn">+ 添加一条</button></div>
+  <div class="footnote">💡 休假、归属与时数微调仅保存在本机浏览器，不同步到服务器；智能推导提示只在页面显示，复制和导出的内容不含提示</div>
+</div>
+<p class="note">「自定义事项」选中需求后不再需要第二个文本输入框（现在 <code>!m.reqId</code> 时 wrap 出的「干了什么」输入框保留逻辑不变，但 WbSelect 有值时自然隐藏，行高恒定）。今日合计可加在条目区右上角：<b style="color:var(--wb-brand-400)">8h / 8h</b>（可选增强，工时满 8h 变绿，不足变 warn 色）。</p>
+
+<h2><span class="no">05</span>WbSelect 状态规范表</h2>
+<table>
+  <tr><th>状态</th><th>触发器</th><th>弹层 / 选项</th></tr>
+  <tr><td><b>默认（无值）</b></td><td>surface 底 · line-2 描边 · placeholder 灰字（<code>--wb-ink-3</code>）· 右侧 chevron ▾</td><td>—</td></tr>
+  <tr><td><b>有值</b></td><td>左侧 7px 品牌圆点 + 描边转 <code>rgba(brand,.45)</code> · 值文字 <code>--wb-ink</code>，超宽 truncate</td><td>对应选项：品牌 tint 底（<code>rgba(53,131,106,.14)</code>）+ 品牌字 + ✓</td></tr>
+  <tr><td><b>打开</b></td><td>品牌描边 + focus 光晕（同 <code>wb-input:focus</code>）· chevron 翻转</td><td>surface 卡片 · line 描边 · <code>shadow-lg</code> · radius 12 · 内边距 4px</td></tr>
+  <tr><td><b>选项 hover / 键盘导航</b></td><td>—</td><td><code>--wb-surface-2</code> 底；键盘 ↑↓ 移动高亮，Enter 选中，Esc 关闭</td></tr>
+  <tr><td><b>分组</b></td><td>—</td><td>组名 10px · <code>--wb-ink-3</code> · letter-spacing .08em（同命令面板 <code>wb-cmd-group</code>）</td></tr>
+  <tr><td><b>搜索</b></td><td>—</td><td>弹层顶部固定搜索框；过滤匹配名/项目；无结果显示空态「没有匹配的需求」</td></tr>
+  <tr><td><b>清除</b></td><td>—</td><td>弹层底部「✕ 清除选择」项（<code>--wb-ink-3</code>），替代原生空 option</td></tr>
+  <tr><td><b>禁用</b></td><td><code>opacity: .45</code> · 去掉 hover</td><td>—</td></tr>
+</table>
+
+<h2><span class="no">06</span>组件 API 草案（供前端封装参考）</h2>
+<pre><span class="c">// src/components/ui/WbSelect.tsx —— 全站唯一下拉组件</span>
+<span class="k">interface</span> WbSelectOption {
+  value: string
+  label: string          <span class="c">// 主文案（需求名），超宽 truncate + title</span>
+  desc?: string          <span class="c">// 右侧弱化说明（所属项目 / 待办数）</span>
+  group?: string         <span class="c">// 分组名，按出现顺序聚合显示</span>
+}
+<span class="k">interface</span> WbSelectProps {
+  value: string
+  options: WbSelectOption[]
+  onChange: (value: string) => void   <span class="c">// 传 '' 表示清除</span>
+  placeholder?: string                <span class="c">// 默认「请选择…」</span>
+  searchable?: boolean                <span class="c">// 需求列表场景开</span>
+  clearable?: boolean                 <span class="c">// 弹层底部出现「清除选择」</span>
+  disabled?: boolean
+  ariaLabel?: string
+  popMinWidth?: number                <span class="c">// 弹层最小宽，默认 240</span>
+}
+<span class="c">// 行为：点击外部关闭；↑↓/Enter/Esc 键盘可用；滚动到可视区（ flip 不做，</span>
+<span class="c">// 明细卡内空间足够，向下展开 + max-height 280 内滚）</span></pre>
+
+<h2><span class="no">07</span>改动点</h2>
+<pre><span class="c">/* ① 新增公共样式（index.css，放 wb-input 附近） */</span>
+.wb-select { <span class="k">position</span>: relative; <span class="k">min-width</span>: 0; }
+.wb-select-trigger {
+  <span class="k">height</span>: 32px; <span class="k">padding</span>: 0 10px;
+  <span class="k">border</span>: 1px solid <span class="v">var(--wb-line-2)</span>; <span class="k">border-radius</span>: 9px;
+  <span class="k">background</span>: <span class="v">var(--wb-surface)</span>; <span class="k">color</span>: <span class="v">var(--wb-ink)</span>;
+  <span class="k">font-size</span>: 12.5px; <span class="k">display</span>: flex; <span class="k">align-items</span>: center; <span class="k">gap</span>: 8px;
+  <span class="k">cursor</span>: pointer; <span class="k">transition</span>: border-color .15s, box-shadow .15s;
+}
+.wb-select-trigger.open { <span class="k">border-color</span>: <span class="v">var(--wb-brand-500)</span>; <span class="k">box-shadow</span>: <span class="v">0 0 0 3px rgba(42,112,86,.13)</span>; }
+.wb-select-trigger.has-val { <span class="k">border-color</span>: <span class="v">rgba(53,131,106,.45)</span>; }
+.wb-select-trigger .txt { <span class="k">flex</span>: 1; <span class="k">min-width</span>: 0; <span class="k">overflow</span>: hidden; <span class="k">text-overflow</span>: ellipsis; <span class="k">white-space</span>: nowrap; }
+.wb-select-pop {
+  <span class="k">position</span>: absolute; <span class="k">top</span>: calc(100% + 4px); <span class="k">left</span>: 0; <span class="k">z-index</span>: 60;
+  <span class="k">min-width</span>: 240px; <span class="k">max-height</span>: 280px; <span class="k">overflow-y</span>: auto;
+  <span class="k">background</span>: <span class="v">var(--wb-surface)</span>; <span class="k">border</span>: 1px solid <span class="v">var(--wb-line)</span>;
+  <span class="k">border-radius</span>: 12px; <span class="k">box-shadow</span>: <span class="v">var(--wb-shadow-lg)</span>; <span class="k">padding</span>: 4px;
+  <span class="k">animation</span>: fadeUp .16s ease;
+}
+.wb-select-item { <span class="k">display</span>: flex; <span class="k">align-items</span>: center; <span class="k">gap</span>: 8px; <span class="k">padding</span>: 7px 10px; <span class="k">border-radius</span>: 8px; <span class="k">font-size</span>: 12.5px; }
+.wb-select-item:hover, .wb-select-item.hl { <span class="k">background</span>: <span class="v">var(--wb-surface-2)</span>; }
+.wb-select-item.sel { <span class="k">background</span>: <span class="v">rgba(53,131,106,.14)</span>; <span class="k">color</span>: <span class="v">var(--wb-brand-400)</span>; <span class="k">font-weight</span>: 600; }
+.wb-select-group { <span class="k">padding</span>: 6px 10px 3px; <span class="k">font-size</span>: 10px; <span class="k">letter-spacing</span>: .08em; <span class="k">color</span>: <span class="v">var(--wb-ink-3)</span>; }
+
+<span class="c">// ② TSX：新建 components/ui/WbSelect.tsx（API 见 06 节），替换两处原生 select：</span>
+<span class="c">//   TimesheetView.tsx:372  归属需求（searchable + clearable，placeholder「自动推导」）</span>
+<span class="c">//   TimesheetView.tsx:403  条目关联需求（searchable + clearable，placeholder「自定义事项…」）</span>
+<span class="c">//   条目行改为 [WbSelect flex:1 | 时长 | h | ✕]，去掉 flexWrap（行高恒定）</span>
+
+<span class="c">// ③ 后续统一（本稿范围外，先记录）：TodoRow 的 wb-req-picker 弹框信息更丰富，</span>
+<span class="c">//   可保留；若要收敛，把它的数据结构映射到 WbSelectOption（desc=状态）即可。</span></pre>
+
+<p class="note">浅色主题零适配（全部走现有 <code>--wb-*</code> 变量）。复用面预留：待办行关联需求、命令面板外的其他筛选下拉后续都可迁到 WbSelect，封装一次全站受益。</p>
+
+</body>
+</html>

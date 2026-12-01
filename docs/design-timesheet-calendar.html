@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工时月历 · 视觉优化设计稿</title>
+<style>
+  :root {
+    --wb-bg: #0C1310;
+    --wb-bg-2: #0A100D;
+    --wb-surface: #111A16;
+    --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9;
+    --wb-ink-2: #A5AFA9;
+    --wb-ink-3: #6E7A73;
+    --wb-brand-900: #0A1712;
+    --wb-brand-700: #123527;
+    --wb-brand-600: #2A7056;
+    --wb-brand-500: #35836A;
+    --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441;
+    --wb-line: #22302A;
+    --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E;
+    --wb-danger-soft: #3A231E;
+    --wb-success: #5BBF8A;
+    --wb-warn: #D9B36A;
+    --wb-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--wb-bg);
+    color: var(--wb-ink);
+    font-family: var(--wb-font);
+    padding: 40px 24px 80px;
+    max-width: 1080px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--wb-ink-3); margin-bottom: 36px; }
+  h2 { font-size: 17px; font-weight: 700; margin: 44px 0 14px; padding-left: 10px; border-left: 3px solid var(--wb-brand-500); }
+  h2 .no { color: var(--wb-brand-400); margin-right: 8px; font-size: 14px; }
+  p.desc { font-size: 13.5px; color: var(--wb-ink-2); margin-bottom: 16px; }
+  .panel { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; padding: 20px; }
+
+  /* ============ 问题诊断卡 ============ */
+  .issues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .issue { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px; padding: 16px; }
+  .issue .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-bottom: 10px; font-weight: 600; }
+  .issue .tag.bug { background: var(--wb-danger-soft); color: var(--wb-danger); }
+  .issue .tag.visual { background: #33290F; color: var(--wb-warn); }
+  .issue .tag.ux { background: #173326; color: var(--wb-success); }
+  .issue b { display: block; font-size: 13.5px; margin-bottom: 6px; }
+  .issue span { font-size: 12.5px; color: var(--wb-ink-2); }
+  .issue code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  /* ============ 日历 mock ============ */
+  .cal-card { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 16px; padding: 22px; }
+  .cal-head { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
+  .cal-head button { background: var(--wb-surface-2); border: 1px solid var(--wb-line); color: var(--wb-ink-2); border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: default; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+  .wk { font-size: 10.5px; color: var(--wb-ink-3); padding: 4px 0; }
+  .day {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-height: 62px; padding: 6px 3px;
+    border-radius: 10px; border: 1px solid transparent;
+    background: var(--wb-surface-2);
+    font-size: 13px; font-weight: 600;
+  }
+  .day .d { line-height: 1; position: relative; }
+  .day.rest { background: transparent; }
+  .day.rest .d { color: var(--wb-ink-3); font-weight: 500; }
+  .day.out { opacity: .35; }
+  .day.today { border-color: var(--wb-brand-600); background: rgba(53,131,106,.12); }
+  .day.today .d { color: var(--wb-brand-400); }
+  /* ★ 新：漏记样式 —— 淡红底 + 日期右上小红点，去掉红虚线 */
+  .day.miss { background: var(--wb-danger-soft); }
+  .day.miss .d::after {
+    content: ''; position: absolute; top: -3px; right: -6px;
+    width: 5px; height: 5px; border-radius: 50%; background: var(--wb-danger);
+  }
+  .day .tag { font-size: 9.5px; line-height: 1.4; padding: 0 4px; border-radius: 6px; color: var(--wb-ink-3); background: var(--wb-surface-2); white-space: nowrap; max-width: 100%; }
+  .day .tag-makeup { color: var(--wb-warn); }
+  .day .tag-vac { color: var(--wb-success); }
+  .day .tag-smart { color: var(--wb-warn); }
+  .day .dots { display: flex; flex-direction: column; gap: 1px; width: 100%; min-width: 0; }
+  .day .dot-item { font-size: 9.5px; line-height: 1.3; color: var(--wb-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .legend { display: flex; gap: 18px; justify-content: center; margin-top: 14px; font-size: 11.5px; color: var(--wb-ink-3); flex-wrap: wrap; }
+  .legend i { font-style: normal; display: inline-flex; align-items: center; gap: 5px; }
+  .legend .dot-red { width: 5px; height: 5px; border-radius: 50%; background: var(--wb-danger); display: inline-block; }
+  .legend .sq { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .legend .sq.a { background: var(--wb-danger-soft); }
+  .legend .sq.b { background: rgba(53,131,106,.12); border: 1px solid var(--wb-brand-600); }
+  .legend .sq.c { background: var(--wb-surface-2); }
+
+  /* ============ 状态规范表 ============ */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--wb-surface); border-radius: 12px; overflow: hidden; border: 1px solid var(--wb-line); }
+  th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); border-bottom: 1px solid var(--wb-line); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--wb-line); color: var(--wb-ink-2); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td b { color: var(--wb-ink); font-weight: 600; }
+  td code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+  .swatch { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid var(--wb-line-2); }
+
+  /* ============ before / after ============ */
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ba .col { border-radius: 12px; padding: 16px; border: 1px solid var(--wb-line); }
+  .ba .col.before { background: var(--wb-surface); }
+  .ba .col.after { background: var(--wb-surface); border-color: var(--wb-brand-600); }
+  .ba .label { font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+  .ba .before .label { color: var(--wb-danger); }
+  .ba .after .label { color: var(--wb-success); }
+  .ba .demo-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .ba .day { min-height: 56px; }
+  /* before 的红虚线复现 */
+  .ba .before .day.miss-old { border: 1px dashed var(--wb-danger); }
+
+  pre {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line); border-radius: 12px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.7;
+    overflow-x: auto; font-family: 'JetBrains Mono', Menlo, monospace;
+    color: var(--wb-ink-2); white-space: pre;
+  }
+  pre .c { color: var(--wb-ink-3); }
+  pre .k { color: var(--wb-brand-400); }
+  pre .v { color: var(--wb-accent); }
+  .note { font-size: 12.5px; color: var(--wb-ink-3); margin-top: 10px; }
+  @media (max-width: 760px) {
+    .issues, .ba { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>工时月历 · 视觉与交互优化设计稿</h1>
+<div class="meta">适用：TimesheetView 月历区（.wb-ts-day）· 暗色主题 · 2026-12-01 · 交付前端直接照抄 CSS/TSX 改动点</div>
+
+<h2><span class="no">01</span>问题诊断</h2>
+<div class="issues">
+  <div class="issue">
+    <span class="tag bug">逻辑 Bug</span>
+    <b>未来工作日也被标红</b>
+    <span>格子判定 <code>TimesheetView.tsx:277</code> 的 <code>isMiss</code> 没有过滤未来日期，而汇总区 <code>timesheet.ts:372</code> 只统计 <code>date &lt; today</code>。月初打开整月红虚线，噪音被放大数倍——这是最不舒服的主因。</span>
+  </div>
+  <div class="issue">
+    <span class="tag visual">视觉过重</span>
+    <b>红色虚线描边 = 最高级警报</b>
+    <span>漏记只是「待补的小事」，却用了警报级样式（红描边 + 虚线抖动感），二十几个格子同时出现时整个日历都在「报警」。警示应该降级为「背景 tint + 小红点」。</span>
+  </div>
+  <div class="issue">
+    <span class="tag ux">缺少图例</span>
+    <b>状态无解释，全靠猜</b>
+    <span>红圈、班、智、休各是什么意思没有说明；漏记日也没有引导性动作提示。日历底部补一行图例，漏记日 hover 给补记提示。</span>
+  </div>
+</div>
+
+<h2><span class="no">02</span>Before / After 对比（同一个月的前五列）</h2>
+<div class="ba">
+  <div class="col before">
+    <div class="label">BEFORE · 现在</div>
+    <div class="demo-days">
+      <div class="day miss-old"><span class="d">7</span></div>
+      <div class="day miss-old"><span class="d">8</span></div>
+      <div class="day miss-old"><span class="d">9</span></div>
+      <div class="day miss-old"><span class="d">10</span></div>
+      <div class="day miss-old"><span class="d">11</span></div>
+    </div>
+    <div class="note">红虚线描边 × N 个 → 整版报警感，且未来日期也混在里面。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · 优化后</div>
+    <div class="demo-days">
+      <div class="day miss"><span class="d">7</span></div>
+      <div class="day miss"><span class="d">8</span></div>
+      <div class="day miss"><span class="d">9</span></div>
+      <div class="day"><span class="d">10</span><span class="dots"><span class="dot-item">三方券投放</span></span></div>
+      <div class="day"><span class="d">11</span><span class="dots"><span class="dot-item">SDK 接入</span></span></div>
+    </div>
+    <div class="note">仅已过去的漏记日：淡红底 + 日期角小红点；已填/未来恢复正常安静态。</div>
+  </div>
+</div>
+
+<h2><span class="no">03</span>优化后整月效果（含全部状态）</h2>
+<div class="cal-card">
+  <div class="cal-head">
+    <button>◂</button><span>2026年12月</span><button >▸</button><button>回到本月</button>
+  </div>
+  <div class="cal-grid">
+    <span class="wk">一</span><span class="wk">二</span><span class="wk">三</span><span class="wk">四</span><span class="wk">五</span><span class="wk">六</span><span class="wk">日</span>
+    <!-- row 1 -->
+    <div class="day out"><span class="d">30</span></div>
+    <div class="day today"><span class="d">1</span><span class="dots"><span class="dot-item">三方券投放</span></span></div>
+    <div class="day"><span class="d">2</span></div>
+    <div class="day"><span class="d">3</span></div>
+    <div class="day"><span class="d">4</span></div>
+    <div class="day rest"><span class="d">5</span></div>
+    <div class="day rest"><span class="d">6</span></div>
+    <!-- row 2：过去的漏记日 -->
+    <div class="day miss"><span class="d">7</span></div>
+    <div class="day miss"><span class="d">8</span></div>
+    <div class="day"><span class="d">9</span><span class="dots"><span class="dot-item">慢手27优化</span></span></div>
+    <div class="day"><span class="d">10</span><span class="dots"><span class="dot-item">登录改造</span><span class="dot-item">+1</span></span></div>
+    <div class="day"><span class="d">11</span><span class="tag tag-smart">智</span></div>
+    <div class="day rest"><span class="d">12</span></div>
+    <div class="day rest"><span class="d">13</span></div>
+    <!-- row 3 -->
+    <div class="day"><span class="d">14</span><span class="dots"><span class="dot-item">年度账单</span></span></div>
+    <div class="day"><span class="d">15</span><span class="dots"><span class="dot-item">年度账单</span></span></div>
+    <div class="day"><span class="d">16</span><span class="tag tag-vac">休</span></div>
+    <div class="day"><span class="d">17</span><span class="dots"><span class="dot-item">金刚区</span></span></div>
+    <div class="day"><span class="d">18</span><span class="dots"><span class="dot-item">金刚区</span></span></div>
+    <div class="day rest"><span class="d">19</span></div>
+    <div class="day rest"><span class="d">20</span></div>
+    <!-- row 4：未来工作日 = 安静态，无任何警示 -->
+    <div class="day"><span class="d">21</span></div>
+    <div class="day"><span class="d">22</span></div>
+    <div class="day"><span class="d">23</span><span class="tag tag-makeup">班</span></div>
+    <div class="day"><span class="d">24</span></div>
+    <div class="day"><span class="d">25</span></div>
+    <div class="day rest"><span class="d">26</span></div>
+    <div class="day rest"><span class="d">27</span></div>
+    <!-- row 5 -->
+    <div class="day"><span class="d">28</span></div>
+    <div class="day"><span class="d">29</span></div>
+    <div class="day"><span class="d">30</span></div>
+    <div class="day"><span class="d">31</span></div>
+    <div class="day out"><span class="d">1</span></div>
+    <div class="day out"><span class="d">2</span></div>
+    <div class="day out"><span class="d">3</span></div>
+  </div>
+  <div class="legend">
+    <i><span class="dot-red"></span>漏记（昨天及以前没填）</i>
+    <i><span class="sq a"></span>漏记日底色</i>
+    <i><span class="sq b"></span>今天</i>
+    <i><span class="sq c"></span>工作日（未来 = 安静）</i>
+    <i style="color: var(--wb-warn);">班 = 调休上班</i>
+    <i style="color: var(--wb-warn);">智 = 智能推导</i>
+    <i style="color: var(--wb-success);">休 = 休假</i>
+  </div>
+</div>
+<p class="note">核心变化：① 未来工作日不再有任何警示；② 漏记日从「红虚线描边」降级为「淡红底 tint + 日期角 5px 小红点」；③ 日历底部新增图例行。</p>
+
+<h2><span class="no">04</span>状态规范表</h2>
+<table>
+  <tr><th>状态</th><th>触发条件</th><th>视觉</th><th>实现</th></tr>
+  <tr>
+    <td><b>漏记</b></td>
+    <td>工作日/调休日 · 无条目 · <code>date &lt; today</code>（★ 新增过去限定）</td>
+    <td>底色 <code>--wb-danger-soft</code>（暗色 #3A231E，极淡暖红）；日期右上角 5px 红点 <code>--wb-danger</code>；<b>去掉虚线描边</b></td>
+    <td><code>.wb-ts-day.miss</code> 重写 + <code>.d::after</code> 红点</td>
+  </tr>
+  <tr>
+    <td><b>未来工作日</b></td>
+    <td>工作日 · 无条目 · <code>date ≥ today</code></td>
+    <td>完全安静：默认 <code>--wb-surface-2</code> 底，无任何警示色（与现在一致，只是不再标红）</td>
+    <td><code>isMiss</code> 加 <code>date &lt; today</code> 条件即可</td>
+  </tr>
+  <tr>
+    <td><b>今天</b></td>
+    <td><code>isSameDay(d, now)</code></td>
+    <td>品牌绿描边 + <code>rgba(brand, .12)</code> 微底色，日期数字用 <code>--wb-brand-400</code>（现在只有数字变色，建议补微底色加强「今天」辨识）</td>
+    <td><code>.wb-ts-day.today</code></td>
+  </tr>
+  <tr>
+    <td><b>选中</b></td>
+    <td>点击某日</td>
+    <td>沿用现有 <code>.sel</code>：品牌描边 + brand-900-soft 底</td>
+    <td>不变</td>
+  </tr>
+  <tr>
+    <td><b>已填</b></td>
+    <td>有条目</td>
+    <td>默认底色 + 事项名（移动端退化成绿点），不变</td>
+    <td>不变</td>
+  </tr>
+  <tr>
+    <td><b>休息日</b></td>
+    <td>周末 / 法定节假日</td>
+    <td>透明底、弱化数字，不变</td>
+    <td>不变</td>
+  </tr>
+</table>
+
+<h2><span class="no">05</span>交互细节</h2>
+<table>
+  <tr><th>场景</th><th>行为</th></tr>
+  <tr><td><b>漏记日 hover（PC）</b></td><td>title 提示「N月N日未填工时，点击补记」（用原生 <code>title</code> 即可，不必引入 tooltip 组件）；移动端省略</td></tr>
+  <tr><td><b>漏记日点击</b></td><td>选中该日 → 下方明细卡获得焦点，自动推导开关若开着会直接给出可确认条目——保持现有行为不变，只是视觉降噪后引导更清晰</td></tr>
+  <tr><td><b>未来日期</b></td><td>可点击（预填/休假标记是合法操作），但无任何警示视觉</td></tr>
+  <tr><td><b>图例</b></td><td>日历底部一行 11.5px 灰字图例（见 03 区效果），只在「本月存在漏记」时显示漏记项，避免常态占位</td></tr>
+  <tr><td><b>汇总区文案</b></td><td>「红圈日期点开补记」→「有 N 天漏记，点红点日期补记」（与新视觉一致）</td></tr>
+</table>
+
+<h2><span class="no">06</span>改动点（可直接抄）</h2>
+<p class="desc">共两处：TSX 一行条件 + CSS 两条规则替换，不涉及其他模块。</p>
+
+<pre><span class="c">// ① src/components/TimesheetView.tsx:277 —— isMiss 只标过去的日子</span>
+<span class="c">// now 已有（isSameDay 用的就是它），补一个日期串比较</span>
+<span class="k">const</span> todayStr = format(now, <span class="v">'yyyy-MM-dd'</span>)
+<span class="k">const</span> isMiss = !!sd && (sd.dayType === <span class="v">'workday'</span> || sd.dayType === <span class="v">'makeup'</span>)
+  && sd.entries.length === <span class="v">0</span>
+  && date &lt; todayStr   <span class="c">// ★ 新增：今天及未来不标漏</span>
+
+<span class="c">// ② src/index.css:1795-1798 —— 替换 .wb-ts-day.miss</span>
+<span class="c">/* 漏记的工作日：淡红底 tint + 日期角小红点（替换原红虚线描边） */</span>
+.wb-ts-day.miss { <span class="k">background</span>: <span class="v">var(--wb-danger-soft)</span>; }
+.wb-ts-day.miss .d::<span class="k">after</span> {
+  <span class="k">content</span>: <span class="v">''</span>;
+  <span class="k">position</span>: absolute; <span class="k">top</span>: -3px; <span class="k">right</span>: -6px;
+  <span class="k">width</span>: 5px; <span class="k">height</span>: 5px; <span class="k">border-radius</span>: 50%;
+  <span class="k">background</span>: <span class="v">var(--wb-danger)</span>;
+}
+
+<span class="c">/* ③ 可选：今天加微底色（.wb-ts-day.today 现有规则追加一行） */</span>
+.wb-ts-day.today { <span class="k">background</span>: <span class="v">rgba(53, 131, 106, .12)</span>; }
+
+<span class="c">/* ④ 可选：漏记日 hover 提示（TSX 上给 button 加 title 属性） */</span>
+<span class="c">// &lt;button ... title={isMiss ? `${date} 未填工时，点击补记` : undefined}&gt;</span></pre>
+
+<p class="note">浅色主题无需额外适配：<code>--wb-danger-soft</code> 浅色值为 #F7E4E0，同样是低饱和暖 tint，两套主题下视觉强度一致。</p>
+
+</body>
+</html>

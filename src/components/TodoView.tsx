@@ -1,25 +1,21 @@
 import { useMemo, useRef, useState, useEffect } from 'react'
 import {
   addDays,
-  eachDayOfInterval,
-  endOfMonth,
   format,
-  isSameDay,
-  isSameMonth,
   parseISO,
   startOfMonth,
   startOfWeek,
   subDays,
-  subMonths,
-  addMonths,
+  eachDayOfInterval,
 } from 'date-fns'
 import type { Requirement, TodoItem } from '../types'
 import { toDateStr } from '../lib/utils'
 import { sortTodos } from '../lib/todos'
 import { TodoRow } from './TodoRow'
 import { TodoHeatmap } from './TodoHeatmap'
+import { TodoAddBar } from './TodoAddBar'
+import { CalendarGrid } from './CalendarGrid'
 
-const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 interface TodoViewProps {
@@ -91,7 +87,6 @@ export function TodoView({
 }: TodoViewProps) {
   const today = toDateStr(new Date())
   const [selected, setSelected] = useState(today)
-  const [input, setInput] = useState('')
   const [calOpen, setCalOpen] = useState(false)
   const [calMonth, setCalMonth] = useState(() => startOfMonth(new Date()))
   const calRef = useRef<HTMLDivElement>(null)
@@ -113,6 +108,7 @@ export function TodoView({
 
   const doneByDay = useMemo(() => buildDoneByDay(todos), [todos])
   const stats = useMemo(() => buildStats(doneByDay), [doneByDay])
+  const dotDays = useMemo(() => new Set(doneByDay.keys()), [doneByDay])
 
   // 点击日历外部关闭
   useEffect(() => {
@@ -123,13 +119,6 @@ export function TodoView({
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [calOpen])
-
-  const submit = () => {
-    const content = input.trim()
-    if (!content) return
-    onAddTodo(content, selected)
-    setInput('')
-  }
 
   const goDay = (offset: number) => {
     setSelected(toDateStr(addDays(selectedDate, offset)))
@@ -143,14 +132,6 @@ export function TodoView({
     if (selected === toDateStr(subDays(new Date(), 1))) return `昨天 · ${format(selectedDate, 'M月d日')}`
     return `${format(selectedDate, 'yyyy年M月d日')} ${weekday}`
   })()
-
-  const calendarDays = useMemo(() => {
-    const start = startOfWeek(startOfMonth(calMonth), { weekStartsOn: 1 })
-    const end = endOfMonth(calMonth)
-    const lastWeekStart = startOfWeek(end, { weekStartsOn: 1 })
-    const days = eachDayOfInterval({ start, end: addDays(lastWeekStart, 6) })
-    return days
-  }, [calMonth])
 
   return (
     <div className="space-y-[18px]">
@@ -214,39 +195,19 @@ export function TodoView({
               <span className="cal">📅</span>
             </button>
 
-            {/* 日历弹层 */}
+            {/* 日历弹层（公共月历格子） */}
             {calOpen && (
               <div className="wb-cal-pop">
-                <div className="wb-cal-head">
-                  <button onClick={() => setCalMonth(subMonths(calMonth, 1))} aria-label="上个月">◀</button>
-                  <b>{format(calMonth, 'yyyy年M月')}</b>
-                  <button onClick={() => setCalMonth(addMonths(calMonth, 1))} aria-label="下个月">▶</button>
-                </div>
-                <div className="wb-cal-grid">
-                  {WEEK_LABELS.map((w) => (
-                    <span key={w} className="wk">{w}</span>
-                  ))}
-                  {calendarDays.map((d) => {
-                    const inMonth = isSameMonth(d, calMonth)
-                    const dayStr = toDateStr(d)
-                    const isSel = dayStr === selected
-                    const isToday = isSameDay(d, new Date())
-                    const doneN = doneByDay.get(dayStr) ?? 0
-                    return (
-                      <button
-                        key={dayStr}
-                        className={`wb-cal-day ${isSel ? 'sel' : ''} ${isToday ? 'today' : ''} ${inMonth ? '' : 'out'}`}
-                        onClick={() => {
-                          setSelected(dayStr)
-                          setCalOpen(false)
-                        }}
-                      >
-                        {format(d, 'd')}
-                        {doneN > 0 && <span className="fdot" />}
-                      </button>
-                    )
-                  })}
-                </div>
+                <CalendarGrid
+                  month={calMonth}
+                  onMonthChange={setCalMonth}
+                  selected={selected}
+                  dots={dotDays}
+                  onPick={(date) => {
+                    setSelected(date)
+                    setCalOpen(false)
+                  }}
+                />
               </div>
             )}
           </div>
@@ -274,16 +235,8 @@ export function TodoView({
           </span>
         </div>
 
-        <div className="wb-add-row">
-          <input
-            className="wb-input"
-            placeholder={selected === today ? '添加一条待办，回车确认…' : `添加到 ${selected} 的待办…`}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && submit()}
-          />
-          <button className="wb-btn-soft shrink-0 whitespace-nowrap min-w-[48px]" onClick={submit}>添加</button>
-        </div>
+        {/* 统一添加行：chip = 提交目标（默认跟随选中日，可在 chip 弹层改目标，列表不跟着跳） */}
+        <TodoAddBar defaultDate={selected} syncDate={selected} dots={dotDays} onSubmit={(content, date) => onAddTodo(content, date)} />
 
         {dayTodos.length === 0 ? (
           <p className="wb-todo-empty">

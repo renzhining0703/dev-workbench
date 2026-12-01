@@ -3,6 +3,7 @@ import type { Requirement, TodoItem } from '../types'
 import { isDateToday, toDateStr } from '../lib/utils'
 import { requirementModuleDisplay, requirementProjectDisplay } from '../lib/projects'
 import { collectTodoReqIds, sortTodos } from '../lib/todos'
+import { TodoAddBar } from './TodoAddBar'
 import { TodoRow } from './TodoRow'
 
 /* ---------------- 今日上线提醒 ---------------- */
@@ -113,7 +114,6 @@ export function TodoPanel({
   onViewAll,
   onOpenRequirement,
 }: TodoProps) {
-  const [input, setInput] = useState('')
   const [overdueOpen, setOverdueOpen] = useState(false)
   const [futureOpen, setFutureOpen] = useState(true)
   const today = toDateStr(new Date())
@@ -160,12 +160,19 @@ export function TodoPanel({
   // 卡片显示「✓ 已有待办」，避免重复生成（已完成的需求不需要再生成待办）
   const addedTodoReqIds = useMemo(() => collectTodoReqIds(todos), [todos])
 
-  const submit = () => {
-    const content = input.trim()
-    if (!content) return
-    onAddTodo(content, today)
-    setInput('')
-  }
+  // 有完成记录的日期集合（添加行日历弹层绿点）
+  const doneDays = useMemo(() => {
+    const s = new Set<string>()
+    for (const t of todos) {
+      if (!t.done) continue
+      try {
+        s.add(t.completedAt ? toDateStr(new Date(t.completedAt)) : t.date)
+      } catch {
+        s.add(t.date)
+      }
+    }
+    return s
+  }, [todos])
 
   return (
     <div className="space-y-[18px]">
@@ -219,16 +226,7 @@ export function TodoPanel({
         </div>
 
         <div style={{ padding: '16px 18px' }}>
-          <div className="wb-add-row">
-            <input
-              className="wb-input"
-              placeholder="添加一条待办，回车确认…"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
-            />
-            <button className="wb-btn-soft shrink-0 whitespace-nowrap min-w-[48px]" onClick={submit}>添加</button>
-          </div>
+          <TodoAddBar defaultDate={today} dots={doneDays} onSubmit={(content, date) => onAddTodo(content, date)} />
 
           {/* 昨日遗留 */}
           {overdueTodos.length > 0 && (

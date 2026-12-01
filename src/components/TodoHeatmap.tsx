@@ -126,12 +126,13 @@ export function TodoHeatmap({ todos, selected, onSelectDate }: TodoHeatmapProps)
           const dayStr = toDateStr(d)
           const isToday = isSameDay(d, new Date())
           const isSel = dayStr === selected
+          const isRest = d.getDay() === 0 || d.getDay() === 6
           const n = doneByDay.get(dayStr) ?? 0
           return (
             <button
               key={dayStr}
               type="button"
-              className={`wb-heat-day ${inMonth ? '' : 'out'} ${isToday ? 'today' : ''} ${isSel ? 'sel' : ''}`}
+              className={`wb-heat-day ${inMonth ? '' : 'out'} ${isToday ? 'today' : ''} ${isSel ? 'sel' : ''} ${isRest ? 'rest' : ''}`}
               data-l={heatLevel(n)}
               title={
                 n > 0
