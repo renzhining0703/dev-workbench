@@ -1873,6 +1873,60 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-entry-hours input::-webkit-outer-spin-button,
 .wb-ts-entry-hours input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .wb-ts-entry-hours span { font-size: 11px; color: var(--wb-ink-3); }
+/* 手动模式条目编辑器：下拉 / 自由文本 / 删除按钮统一观感 */
+.wb-ts-entry-main select {
+  max-width: 240px;
+  font-size: 12px; padding: 5px 10px;
+  border: 1px solid var(--wb-line); border-radius: 8px;
+  background: var(--wb-surface-2); color: var(--wb-ink);
+}
+.wb-ts-entry-main select:focus { outline: none; border-color: var(--wb-brand-500); }
+.wb-ts-entry-main input[type='text'] {
+  width: 170px;
+  font-size: 12px; padding: 5px 10px;
+  border: 1px solid var(--wb-line); border-radius: 8px;
+  background: transparent; color: var(--wb-ink);
+}
+.wb-ts-entry-main input[type='text']:focus { outline: none; border-color: var(--wb-brand-500); }
+.wb-ts-entry-main input[type='text']::placeholder { color: var(--wb-ink-3); }
+.wb-ts-entry-hours button {
+  margin-left: 4px;
+  border: 1px solid var(--wb-line); border-radius: 8px;
+  background: transparent; color: var(--wb-ink-3);
+  cursor: pointer; padding: 3px 9px; font-size: 12px; line-height: 1;
+}
+.wb-ts-entry-hours button:hover { color: var(--wb-danger); border-color: var(--wb-danger); }
+/* 手动模式：添加条目按钮（居中高亮） */
+.wb-ts-add-wrap { display: flex; justify-content: center; margin-top: 12px; }
+.wb-ts-add-btn {
+  border: none; border-radius: 8px; cursor: pointer;
+  background: var(--wb-brand-600); color: #F6EFDF;
+  padding: 6px 20px; font-size: 12.5px; font-weight: 600;
+}
+.wb-ts-add-btn:hover { background: var(--wb-brand-500); }
+/* 自动推导开关：明细卡内休假标记下方，switch 样式 */
+.wb-ts-derive-row {
+  margin-top: 10px; display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--wb-ink-2);
+}
+.wb-ts-derive-row .lbl { font-weight: 600; color: var(--wb-ink); }
+.wb-ts-derive-row .hint { font-size: 11px; color: var(--wb-ink-3); }
+.wb-switch {
+  position: relative; width: 36px; height: 20px; flex-shrink: 0;
+  border: none; border-radius: 999px; cursor: pointer;
+  background: var(--wb-line); padding: 0;
+  transition: background 0.15s;
+}
+.wb-switch .knob {
+  position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: left 0.15s;
+}
+.wb-switch.on { background: var(--wb-brand-600); }
+.wb-switch.on .knob { left: 18px; }
+/* 月历卡：月份切换顶部居中 */
+.wb-ts-nav-bar { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px; }
 .wb-ts-note { margin-top: 10px; font-size: 11px; color: var(--wb-ink-3); }
 /* 汇总表：横向滚动 */
 .wb-ts-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }

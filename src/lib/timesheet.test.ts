@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES } from './timesheet'
+import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES } from './timesheet'
 import type { Requirement, TodoItem } from '../types'
 
 /** 模拟「整月已过完」的历史月视角：区间/智能推导对全月生效 */
@@ -386,5 +386,148 @@ describe('export', () => {
     expect(cells[0]).toBe('8')
     expect(cells[4]).toBe('') // 12/05 周六
     expect(lines[0]).not.toContain('合计')
+  })
+})
+
+describe('手动模式（autoDerive=false）与手动条目', () => {
+  const reqB = mkReq({ id: 'rB', name: '需求B', project: 'icare-forms' })
+
+  it('手动条目日：只用手动条目（多条各带时长），跳过待办/区间推导，来源标 manual', () => {
+    const todos = [mkTodo({ id: 't1', requirementId: 'rA', completedAt: '2026-12-01T10:00:00' })]
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      manualEntries: {
+        '2026-12-01': [
+          { reqId: 'rB', label: '需求B', hours: 5 },
+          { reqId: 'rA', label: '需求A', hours: 3 },
+        ],
+      },
+    }
+    const { days } = buildMonthTimesheet(todos, [reqA, reqB], 2026, 12, ov, TS_TODAY)
+    const day = days.find((d) => d.date === '2026-12-01')!
+    expect(day.entries).toHaveLength(2)
+    expect(day.entries.map((e) => e.label)).toEqual(['需求B', '需求A'])
+    expect(day.entries.every((e) => e.source === 'manual')).toBe(true)
+    expect(day.smart).toBeUndefined()
+  })
+
+  it('自由文本条目（无 reqId）：label 直接作为事项名；空占位行不产出条目', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      manualEntries: {
+        '2026-12-02': [
+          { label: '环境排查', hours: 2 },
+          { label: '', hours: 8 }, // 占位行，未填名
+        ],
+      },
+    }
+    const { days, rows } = buildMonthTimesheet([], [reqA], 2026, 12, ov, TS_TODAY)
+    const day = days.find((d) => d.date === '2026-12-02')!
+    expect(day.entries).toHaveLength(1)
+    expect(day.entries[0].label).toBe('环境排查')
+    expect(rows.map((r) => r.label)).toContain('环境排查')
+  })
+
+  it('手动条目不受时点限制：未来日期也可录入', () => {
+    const ov = { ...EMPTY_OVERRIDES, manualEntries: { '2026-12-30': [{ label: '规划会', hours: 1 }] } }
+    const { days } = buildMonthTimesheet([], [reqA], 2026, 12, ov, '2026-12-15')
+    const day = days.find((d) => d.date === '2026-12-30')!
+    expect(day.entries).toHaveLength(1)
+    expect(day.entries[0].label).toBe('规划会')
+  })
+
+  it('手动条目日休半天：手动时长原样保留 + 追加 4h 休假', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      vacationHalf: { '2026-12-02': true },
+      manualEntries: { '2026-12-02': [{ label: '开会', hours: 3 }] },
+    }
+    const { days } = buildMonthTimesheet([], [reqA], 2026, 12, ov, TS_TODAY)
+    const day = days.find((d) => d.date === '2026-12-02')!
+    expect(day.entries.map((e) => `${e.label}:${e.hours}`)).toEqual(['开会:3', '休假:4'])
+  })
+
+  it('手动条目日休全天：8h 休假覆盖手动条目', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      vacation: { '2026-12-02': true },
+      manualEntries: { '2026-12-02': [{ label: '开会', hours: 3 }] },
+    }
+    const { days } = buildMonthTimesheet([], [reqA], 2026, 12, ov, TS_TODAY)
+    const day = days.find((d) => d.date === '2026-12-02')!
+    expect(day.entries).toHaveLength(1)
+    expect(day.entries[0]).toMatchObject({ label: '休假', hours: 8 })
+  })
+
+  it('autoDerive=false：待办/区间/智能全部不跑，无手动条目日留空进空白清单；归属指定仍生效', () => {
+    const todos = [mkTodo({ id: 't1', requirementId: 'rA', completedAt: '2026-12-01T10:00:00' })]
+    const withRange = mkReq({ id: 'rC', name: '需求C', devStartTime: '2026-12-01T00:00:00', devEndTime: '2026-12-31T00:00:00' })
+    const attr = { ...EMPTY_OVERRIDES, attributions: { '2026-12-03': 'rA' } }
+    const { days, emptyWorkdays } = buildMonthTimesheet(todos, [reqA, withRange], 2026, 12, attr, TS_TODAY, false)
+    const d1 = days.find((d) => d.date === '2026-12-01')! // 有待办但不推导 → 空
+    const d2 = days.find((d) => d.date === '2026-12-02')! // 区间内但不推导 → 空
+    const d3 = days.find((d) => d.date === '2026-12-03')! // 归属指定仍生效
+    expect(d1.entries).toHaveLength(0)
+    expect(d2.entries).toHaveLength(0)
+    expect(d3.entries).toHaveLength(1)
+    expect(d3.entries[0]).toMatchObject({ label: '需求A', source: 'manual', hours: 8 })
+    expect(emptyWorkdays).toContain('2026-12-01')
+    expect(emptyWorkdays).not.toContain('2026-12-03')
+  })
+
+  it('autoDerive=true（默认）下无手动条目日不受影响：照常推导', () => {
+    const todos = [mkTodo({ id: 't1', requirementId: 'rA', completedAt: '2026-12-01T10:00:00' })]
+    const { days } = buildMonthTimesheet(todos, [reqA], 2026, 12, EMPTY_OVERRIDES, TS_TODAY)
+    const day = days.find((d) => d.date === '2026-12-01')!
+    expect(day.entries[0]).toMatchObject({ label: '需求A', source: 'todo' })
+  })
+})
+
+describe('手动条目半休缩放（scaleManualEntries）与展示一致', () => {
+  const list = (hours: number[]) => hours.map((h, i) => ({ label: `事项${i + 1}`, hours: h }))
+
+  it('4+4 超过 4h 额度 → 按比例压成 2/2', () => {
+    expect(scaleManualEntries(list([4, 4]), 4).map((m) => m.hours)).toEqual([2, 2])
+  })
+
+  it('1+3 未超 4h 额度 → 原样保留', () => {
+    expect(scaleManualEntries(list([1, 3]), 4).map((m) => m.hours)).toEqual([1, 3])
+  })
+
+  it('5+3 压缩：0.5h 粒度舍入 2.5/1.5，总量恰为 4', () => {
+    const scaled = scaleManualEntries(list([5, 3]), 4)
+    expect(scaled.map((m) => m.hours)).toEqual([2.5, 1.5])
+    expect(scaled.reduce((s, m) => s + m.hours, 0)).toBe(4)
+  })
+
+  it('未填名的占位行不参与缩放、保持原样', () => {
+    const scaled = scaleManualEntries([{ label: '甲', hours: 4 }, { label: '', hours: 4 }], 4)
+    expect(scaled.map((m) => m.hours)).toEqual([4, 4])
+  })
+
+  it('build 按存储时长展示（不再二次压缩）：半休日原样输出条目 + 追加休假 4h', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      vacationHalf: { '2026-12-02': true },
+      manualEntries: { '2026-12-02': list([2, 2]) },
+    }
+    const day = buildMonthTimesheet([], [], 2026, 12, ov, TS_TODAY).days.find((d) => d.date === '2026-12-02')!
+    expect(day.entries.map((e) => `${e.label}:${e.hours}`)).toEqual(['事项1:2', '事项2:2', '休假:4'])
+  })
+})
+
+describe('scaleManualEntries 补足到 8h（无快照旧数据退半休）', () => {
+  const list = (hours: number[]) => hours.map((h, i) => ({ label: `事项${i + 1}`, hours: h }))
+
+  it('单条 4h → 8h', () => {
+    expect(scaleManualEntries(list([4]), 8).map((m) => m.hours)).toEqual([8])
+  })
+
+  it('2+2 → 4+4（等比放大，尾差给最后一条）', () => {
+    expect(scaleManualEntries(list([2, 2]), 8).map((m) => m.hours)).toEqual([4, 4])
+  })
+
+  it('2.5+1.5（合 4）→ 5+3（合 8，比例保留）', () => {
+    expect(scaleManualEntries(list([2.5, 1.5]), 8).map((m) => m.hours)).toEqual([5, 3])
   })
 })

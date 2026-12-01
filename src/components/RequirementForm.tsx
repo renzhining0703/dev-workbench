@@ -96,10 +96,13 @@ export function RequirementFormModal({
     [visibleFields],
   )
 
-  /** 项目名 → 是否支持分模块发布 */
+  /** 项目名 → 是否支持分模块发布（同名可能因历史种子有多条记录，任一条带标记即视为支持） */
   const moduleBasedMap = useMemo(() => {
     const map = new Map<string, boolean>()
-    for (const p of projects) map.set(p.name, p.moduleBased ?? false)
+    for (const p of projects) {
+      if (p.moduleBased) map.set(p.name, true)
+      else if (!map.has(p.name)) map.set(p.name, false)
+    }
     return map
   }, [projects])
 
@@ -252,7 +255,9 @@ export function RequirementFormModal({
                     <span className="shrink-0 rounded-md bg-[var(--wb-surface-2)] px-2 py-0.5 text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
                       {ref.project}
                     </span>
-                    {isVisible(visibleFields, 'module') && moduleBased ? (
+                    {/* 已有模块值的项目始终显示输入框（存量数据可见可编辑），
+                        否则仅项目库勾选了「支持分模块发布」才显示 */}
+                    {isVisible(visibleFields, 'module') && (moduleBased || !!ref.publishModule.trim()) ? (
                       <input
                         className="wb-input h-8 flex-1 py-1 text-xs"
                         placeholder="发布模块，如 make/（留空 = 全量）"
