@@ -33,7 +33,8 @@ interface TodoRowProps {
 
 /**
  * 待办行：勾选 / 行内编辑（双击或铅笔）/ 优先级三态循环 / 关联需求 chip 与选择器 / 删除 / 完成时间。
- * 今日概览与待办 Tab 共用。操作按钮常显（移动端无 hover）。
+ * 今日概览与待办 Tab 共用。完成态 = 不划线 + 整行置灰 + 编辑类操作收起（铅笔/改关联/优先级隐藏、关联 chip 锁定、双击禁用），
+ * 勾选框与删除保留（唯一反悔入口 / 列表管理）；删除 PC hover 浮现、移动端常显。
  */
 export function TodoRow({
   todo,
@@ -136,8 +137,11 @@ export function TodoRow({
               className="content"
               style={muted ? { color: 'var(--wb-ink-3)' } : undefined}
               onClick={() => setAiFocusTodo(todo)}
-              onDoubleClick={startEdit}
-              title={`${todo.content}（单击携带到 AI 面板，双击编辑）`}
+              onDoubleClick={() => {
+                // 完成行禁编辑（铅笔已隐藏，双击是唯一隐藏入口，一并堵上）
+                if (!todo.done) startEdit()
+              }}
+              title={todo.done ? `${todo.content}（单击携带到 AI 面板）` : `${todo.content}（单击携带到 AI 面板，双击编辑）`}
             >
               {todo.content}
               {todo.done && doneTime && (
@@ -154,19 +158,25 @@ export function TodoRow({
               </span>
             )}
 
-            {/* 关联需求 chip：点击直接打开选择器（更换/清除）；跳需求抽屉走需求列表 */}
+            {/* 关联需求 chip：未完成可点击更换/清除；完成态纯展示锁定（统计口径仍有效，交互关闭） */}
             {reqName && todo.requirementId ? (
-              <button
-                onClick={() => {
-                  setReqQuery('')
-                  setPickerOpen(true)
-                }}
-                className="req-chip"
-                title={`更换/清除「${reqName}」的关联`}
-              >
-                🔗 {reqName}
-              </button>
-            ) : requirements && requirements.length > 0 ? (
+              todo.done ? (
+                <span className="req-chip" title="已完成，关联仅展示">
+                  🔗 {reqName}
+                </span>
+              ) : (
+                <button
+                  onClick={() => {
+                    setReqQuery('')
+                    setPickerOpen(true)
+                  }}
+                  className="req-chip"
+                  title={`更换/清除「${reqName}」的关联`}
+                >
+                  🔗 {reqName}
+                </button>
+              )
+            ) : !todo.done && requirements && requirements.length > 0 ? (
               <button
                 onClick={() => {
                   setReqQuery('')
@@ -182,8 +192,8 @@ export function TodoRow({
         </>
       )}
 
-      {/* 优先级三态循环：高 / 普通 / 低，点击切换 */}
-      {!editing && (
+      {/* 优先级三态循环：高 / 普通 / 低，点击切换（完成态隐藏——改优先级无意义） */}
+      {!editing && !todo.done && (
         <button
           onClick={() => onUpdate(todo.id, { priority: nextPriority(prio) })}
           className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold transition"
@@ -197,8 +207,8 @@ export function TodoRow({
 
       {!editing && (
         <div className="flex shrink-0 items-center gap-0.5">
-          {/* 改关联：已关联时操作区显示链接图标（未关联走虚位 chip） */}
-          {requirements && requirements.length > 0 && todo.requirementId && (
+          {/* 改关联：已关联时操作区显示链接图标（未关联走虚位 chip）；完成态隐藏 */}
+          {!todo.done && requirements && requirements.length > 0 && todo.requirementId && (
             <button
               onClick={() => {
                 setReqQuery('')
@@ -215,21 +225,24 @@ export function TodoRow({
               </svg>
             </button>
           )}
-          <button
-            onClick={startEdit}
-            className="rounded p-1 transition hover:text-blue-500"
-            style={{ color: 'var(--wb-ink-3)' }}
-            aria-label="编辑待办"
-            title="编辑待办"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-            </svg>
-          </button>
+          {/* 编辑铅笔：完成态隐藏（勾选框是唯一反悔入口） */}
+          {!todo.done && (
+            <button
+              onClick={startEdit}
+              className="rounded p-1 transition hover:text-blue-500"
+              style={{ color: 'var(--wb-ink-3)' }}
+              aria-label="编辑待办"
+              title="编辑待办"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+              </svg>
+            </button>
+          )}
+          {/* 删除保留：列表管理不是内容编辑；PC hover 浮现（.del 规则），移动端常显 */}
           <button
             onClick={() => onRemove(todo.id)}
-            className="rounded p-1 transition hover:text-red-500"
-            style={{ color: 'var(--wb-ink-3)' }}
+            className="del rounded p-1 transition"
             aria-label="删除待办"
             title="删除待办"
           >

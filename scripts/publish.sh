@@ -9,6 +9,9 @@
 #   3. 远端先把旧版 mv 到 .bak/dev-workbench-<时间戳>/ 备份，再 mv 临时目录为正式目录
 #      （同文件系统 mv 是 rename(2) 原子操作，nginx 看到的要么是旧版要么是新版）
 #   4. 自动清理过期备份，保留最近 KEEP_BACKUPS（默认 5）个
+#   5. 后端只 reload 主服务本体（pm2 reload dev-workbench-sync），不碰 cron app——
+#      pm2 拉起即执行一次，整包/only 拉起一次性 cron 会误触发；cron app 保持 stopped，
+#      到点由 cron_restart 正常拉起，脚本内触发窗口守卫留作第二道防线（2026-12-02 方案 A）
 #
 # 可通过环境变量覆盖默认值：
 #   DEPLOY_SERVER       SSH 地址（默认 root@211.159.169.153）
@@ -143,10 +146,12 @@ ssh "$SERVER" "
     command -v pm2 >/dev/null || npm install -g pm2
     # 主服务：热重载（零停机）；未运行则 start
     pm2 reload dev-workbench-sync --update-env 2>/dev/null || pm2 start ecosystem.config.cjs --only dev-workbench-sync
-    # 每日备份 cron 任务：reload 不拉起已退出的 cron 进程，按需 start（已在运行则忽略错误）
-    pm2 start ecosystem.config.cjs --only dev-workbench-backup 2>/dev/null || true
-    # 17:30 工时提醒 cron：同上，按需 start
-    pm2 start ecosystem.config.cjs --only dev-workbench-timesheet-remind 2>/dev/null || true
+    # 主服务：热重载（零停机）；未运行则 start。
+    # 只 reload 服务本体、不碰 cron app（2026-12-02，方案 A）：pm2 语义是
+    # 「start/reload/restart 拉起即执行一次」，任何方式拉起 cron app 都会立即触发
+    # 脚本跑一遍；cron app 留在 pm2 表里保持 stopped，到点由 cron_restart 正常拉起，
+    # 部署与定时彻底解耦。脚本内触发窗口守卫（backup 03:07~03:27 / remind
+    # 17:20~17:40）保留作第二道防线。
     pm2 save 2>/dev/null || true
   fi
 "

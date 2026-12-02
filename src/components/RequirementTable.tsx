@@ -21,7 +21,7 @@ import {
 } from '../lib/fields'
 import { isStatusVisible, visibleStatusOptions } from '../lib/statuses'
 import { ConfirmDialog, EmptyState, ProjectPublishedDot, SkeletonRows } from './ui'
-import { Select } from './Select'
+import { WbSelect } from './WbSelect'
 import { RequirementDrawer } from './RequirementDrawer'
 import { AddTodoIconButton } from './AddTodoModal'
 import { canAddTodo } from '../lib/todos'
@@ -590,15 +590,15 @@ export function RequirementTable({
         </div>
       </div>
 
-      {/* 筛选工具栏 */}
-      <div className="wb-filter-bar" style={{ alignItems: 'flex-start' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: '1 1 auto', minWidth: 0 }}>
+      {/* 筛选工具栏：行1 = 状态 pills + 搜索；行2 = 项目下拉 + 排序 + 批量 + 共N条/清除筛选 */}
+      <div className="wb-filter-bar">
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {/* 状态筛选：移动端 wrap 让所有按钮完整可见，桌面端不 wrap（单行展示全部可见状态） */}
           <div className="wb-pills">
             {/* 全部（单独处理，避免与 RequirementStatus 类型混用） */}
             <button
               onClick={() => setStatusFilter('all')}
-              className={`wb-pill ${statusFilter === 'all' ? 'active' : ''}`}
+              className={`wb-pill ${statusFilter === 'all' ? 'active' : ''} ${counts.all === 0 ? 'zero' : ''}`}
             >
               全部
               <span className="cnt">{counts.all}</span>
@@ -609,8 +609,9 @@ export function RequirementTable({
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
-                className={`wb-pill ${statusFilter === s ? 'active' : ''}`}
+                className={`wb-pill ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
               >
+                <span className={`sdot ${statusMeta(s).dot}`} />
                 {statusMeta(s).label}
                 <span className="cnt">{counts[s]}</span>
               </button>
@@ -621,8 +622,9 @@ export function RequirementTable({
               <button
                 key={s}
                 onClick={() => setStatusFilter(s)}
-                className={`wb-pill hidden md:inline-flex ${statusFilter === s ? 'active' : ''}`}
+                className={`wb-pill hidden md:inline-flex ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
               >
+                <span className={`sdot ${statusMeta(s).dot}`} />
                 {statusMeta(s).label}
                 <span className="cnt">{counts[s]}</span>
               </button>
@@ -698,74 +700,93 @@ export function RequirementTable({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Select
-              className="flex-1 sm:w-40 sm:flex-none"
-              placeholder="全部项目"
-              searchable
-              clearable
-              value={projectFilter === 'all' ? null : projectFilter}
-              onChange={(v) => setProjectFilter(v)}
-              onClear={() => setProjectFilter('all')}
-              options={projectOptions}
-            />
-
-            {/* 移动端排序（小屏没有表头排序入口） */}
-            <Select
-              className="flex-1 sm:w-36 sm:flex-none md:hidden"
-              value={`${sortField}:${sortDir}`}
-              onChange={(v) => {
-                const [f, d] = (v ?? 'createdAt:desc').split(':')
-                setSortField(f as SortField)
-                setSortDir(d as SortDir)
-              }}
-              options={[
-                { value: 'createdAt:desc', label: '最新创建' },
-                { value: 'createdAt:asc', label: '最早创建' },
-                { value: 'publishTime:desc', label: '最晚上线' },
-                { value: 'publishTime:asc', label: '最早上线' },
-                { value: 'status:desc', label: '按状态' },
-                { value: 'name:asc', label: '名称 A→Z' },
-                { value: 'name:desc', label: '名称 Z→A' },
-              ]}
-            />
-
-            {/* 批量操作开关：开启后行首才出现复选框 */}
-            <button
-              onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-              className="wb-btn-ghost"
-              style={
-                selectMode
-                  ? { borderColor: 'var(--wb-brand-400)', color: 'var(--wb-brand-500)', background: BRAND_SOFT }
-                  : undefined
-              }
-              title={selectMode ? '退出批量选择（Esc）' : '批量选择'}
+          {/* 搜索：与 pills 同排（240px，不再顶挤） */}
+          <div className="wb-search shrink-0" style={{ width: 240 }}>
+            <svg
+              width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8" />
-              </svg>
-              {selectMode ? '退出批量' : '批量'}
-            </button>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              ref={searchInputRef}
+              className="wb-input"
+              style={{ width: '100%' }}
+              placeholder="搜索名称 / 分支 / 模块 / 备注…"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+            {keyword === '' && <kbd className="hidden sm:block">/</kbd>}
           </div>
         </div>
 
-        {/* 搜索 */}
-        <div className="wb-search w-full md:ml-auto md:w-auto" style={{ maxWidth: 300 }}>
-          <svg
-            width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          <input
-            ref={searchInputRef}
-            className="wb-input"
-            style={{ width: '100%' }}
-            placeholder="搜索名称 / 分支 / 模块 / 备注…"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <WbSelect
+            className="w-full sm:w-40"
+            placeholder="全部项目"
+            searchable
+            clearable
+            ariaLabel="按项目筛选"
+            value={projectFilter === 'all' ? '' : projectFilter}
+            onChange={(v) => setProjectFilter(v || 'all')}
+            options={projectOptions}
           />
-          {keyword === '' && <kbd className="hidden sm:block">/</kbd>}
+
+          {/* 移动端排序（小屏没有表头排序入口） */}
+          <WbSelect
+            className="w-full sm:w-36 md:hidden"
+            ariaLabel="排序方式"
+            value={`${sortField}:${sortDir}`}
+            popMinWidth={170}
+            onChange={(v) => {
+              const [f, d] = (v || 'createdAt:desc').split(':')
+              setSortField(f as SortField)
+              setSortDir(d as SortDir)
+            }}
+            options={[
+              { value: 'createdAt:desc', label: '最新创建' },
+              { value: 'createdAt:asc', label: '最早创建' },
+              { value: 'publishTime:desc', label: '最晚上线' },
+              { value: 'publishTime:asc', label: '最早上线' },
+              { value: 'status:desc', label: '按状态' },
+              { value: 'name:asc', label: '名称 A→Z' },
+              { value: 'name:desc', label: '名称 Z→A' },
+            ]}
+          />
+
+          {/* 批量操作开关：开启后行首才出现复选框 */}
+          <button
+            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            className="wb-btn-ghost"
+            style={
+              selectMode
+                ? { borderColor: 'var(--wb-brand-400)', color: 'var(--wb-brand-500)', background: BRAND_SOFT }
+                : undefined
+            }
+            title={selectMode ? '退出批量选择（Esc）' : '批量选择'}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8" />
+            </svg>
+            {selectMode ? '退出批量' : '批量'}
+          </button>
+
+          {/* 共 N 条 + 清除筛选：第二行右侧（替代表格底部孤行） */}
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ fontSize: 12, color: 'var(--wb-ink-3)', whiteSpace: 'nowrap' }}>
+              共 <b style={{ color: 'var(--wb-ink-2)', fontVariantNumeric: 'tabular-nums' }}>{filtered.length}</b> 条
+            </span>
+            {hasActiveFilter && (
+              <button
+                className="wb-btn-ghost"
+                style={{ height: 30, padding: '0 8px', fontSize: 12 }}
+                onClick={clearFilters}
+                title="重置全部筛选条件"
+              >
+                ↺ 清除筛选
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -782,11 +803,12 @@ export function RequirementTable({
             {selectedIds.size > 0 ? `已选 ${selectedIds.size} 项` : '批量模式：勾选行首复选框'}
           </span>
           <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <Select
-              size="sm"
-              className="w-32"
+            <WbSelect
+              style={{ width: 128 }}
               placeholder="批量改状态"
-              value={null}
+              value={''}
+              popMinWidth={170}
+              ariaLabel="批量改状态"
               onChange={(v) => {
                 if (v) {
                   selectedIds.forEach((id) => onStatusChange(id, v as RequirementStatus))
@@ -1010,19 +1032,21 @@ export function RequirementTable({
                           case 'status':
                             return (
                               <td key={id}>
-                                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    onClick={() => setStatusFilter(r.status)}
-                                    className="group/dot shrink-0 rounded-full p-1 transition"
-                                    style={{ color: 'var(--wb-ink-3)' }}
-                                    title={`筛选「${statusMeta(r.status).label}」状态`}
-                                  >
-                                    <span className={`block h-2.5 w-2.5 rounded-full transition group-hover/dot:scale-125 ${statusMeta(r.status).dot}`} />
-                                  </button>
-                                  <Select
+                                <div onClick={(e) => e.stopPropagation()}>
+                                  {/* 状态点内嵌触发器：点色点=筛选该状态（stopPropagation），点其余=开下拉改状态 */}
+                                  <WbSelect
                                     size="sm"
                                     value={r.status}
-                                    onChange={(s) => onStatusChange(r.id, s)}
+                                    ariaLabel={`修改「${r.name}」的状态`}
+                                    popMinWidth={150}
+                                    prefixDot={
+                                      <span
+                                        className={`sdot ${statusMeta(r.status).dot}`}
+                                        title={`筛选「${statusMeta(r.status).label}」状态`}
+                                      />
+                                    }
+                                    onPrefixClick={() => setStatusFilter(r.status)}
+                                    onChange={(s) => s && onStatusChange(r.id, s as RequirementStatus)}
                                     options={visibleStatusOptions(visibleStatuses, r.status)}
                                   />
                                 </div>
@@ -1057,6 +1081,7 @@ export function RequirementTable({
                             <AddTodoIconButton
                               count={todoCounts?.get(r.id) ?? 0}
                               onClick={() => onAddTodo(r)}
+                              className="wb-icon-sm ok always"
                             />
                           )}
                           {onClone && (
@@ -1125,10 +1150,6 @@ export function RequirementTable({
           </>
         )}
       </div>
-
-      <p style={{ fontSize: 12, color: 'var(--wb-ink-3)', marginTop: 12 }}>
-        共 {filtered.length} 条需求
-      </p>
 
       <ConfirmDialog
         open={!!deleteId}

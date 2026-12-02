@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>需求清单 · 筛选区与列表优化设计稿</title>
+<style>
+  /* ===== 主题变量（与项目 index.css 同源） ===== */
+  :root {
+    --wb-bg: #0C1310; --wb-bg-2: #0A100D;
+    --wb-surface: #111A16; --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9; --wb-ink-2: #A5AFA9; --wb-ink-3: #6E7A73;
+    --wb-brand-500: #35836A; --wb-brand-600: #2A7056; --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441; --wb-accent-soft: #3A2E16; --wb-accent-600: #C08A2D;
+    --wb-line: #22302A; --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E; --wb-warn: #D9B36A;
+    --wb-success: #5BBF8A; --wb-success-soft: #173326;
+    --wb-brand-soft: rgba(53,131,106,.14);
+    --wb-shadow-lg: 0 12px 32px rgba(0,0,0,.45);
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  [data-theme="light"] {
+    --wb-bg: #F5F1EA; --wb-bg-2: #EFEAE0;
+    --wb-surface: #FCFAF6; --wb-surface-2: #F7F4ED;
+    --wb-ink: #16211D; --wb-ink-2: #5C6661; --wb-ink-3: #8C948F;
+    --wb-brand-500: #2A7056; --wb-brand-600: #1E5B44; --wb-brand-400: #3E8A6C;
+    --wb-accent: #C08A2D; --wb-accent-soft: #F3E7CF; --wb-accent-600: #A8761F;
+    --wb-line: #E3DDD2; --wb-line-2: #D2CBBE;
+    --wb-danger: #B3402E; --wb-warn: #9C6B1F;
+    --wb-success: #2E7D52; --wb-success-soft: #E2EFE7;
+    --wb-brand-soft: rgba(42,112,86,.1);
+    --wb-shadow-lg: 0 12px 32px rgba(13,42,32,.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--wb-bg); color: var(--wb-ink);
+    padding: 40px 32px 80px; line-height: 1.6; transition: background .25s, color .25s;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  .sub { color: var(--wb-ink-3); font-size: 13px; margin-bottom: 36px; }
+  h2 { font-size: 15px; margin: 44px 0 6px; display: flex; align-items: center; gap: 8px; }
+  h2 .no {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 7px; font-size: 12px;
+    background: var(--wb-brand-soft); color: var(--wb-brand-400); font-weight: 700;
+  }
+  .desc { font-size: 13px; color: var(--wb-ink-2); margin-bottom: 14px; max-width: 860px; }
+
+  /* 主题切换 */
+  .theme-toggle {
+    position: fixed; top: 16px; right: 16px; z-index: 99;
+    border: 1px solid var(--wb-line-2); background: var(--wb-surface); color: var(--wb-ink-2);
+    border-radius: 999px; padding: 6px 14px; font-size: 12px; cursor: pointer;
+  }
+  .theme-toggle:hover { color: var(--wb-ink); }
+
+  /* mock 画布 */
+  .canvas {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line);
+    border-radius: 14px; padding: 22px; margin-bottom: 10px;
+  }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } }
+  .tag {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em;
+    padding: 3px 10px; border-radius: 6px; margin-bottom: 10px;
+  }
+  .tag.before { background: rgba(224,131,110,.14); color: var(--wb-danger); }
+  .tag.after  { background: var(--wb-brand-soft); color: var(--wb-brand-400); }
+
+  /* 问题标注 */
+  .callout {
+    display: flex; gap: 8px; font-size: 12.5px; color: var(--wb-ink-2);
+    padding: 8px 12px; border-left: 3px solid var(--wb-line-2); margin: 6px 0;
+  }
+  .callout b { color: var(--wb-ink); font-weight: 600; }
+  .callout.bad { border-color: var(--wb-danger); }
+  .callout.good { border-color: var(--wb-brand-500); }
+  .pin {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 50%; font-size: 10.5px; font-weight: 700;
+    background: var(--wb-danger); color: #fff; flex-shrink: 0; margin-right: 2px;
+  }
+
+  /* ============ 需求清单 mock 通用 ============ */
+  .mock-page { font-size: 13px; }
+  .mock-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+  .mock-title em { font-style: normal; color: var(--wb-brand-400); }
+
+  /* BEFORE：现状复刻 */
+  .ctl-h-before { --h: 38px; }
+  .fbar-before { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; }
+  .fbar-left { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+  .pills-before {
+    display: flex; gap: 2px; flex-wrap: wrap; background: var(--wb-surface);
+    border: 1px solid var(--wb-line); border-radius: 12px; padding: 3px; width: fit-content;
+  }
+  .pill {
+    border: none; background: transparent; color: var(--wb-ink-3); font-size: 12px;
+    padding: 6px 11px; border-radius: 9px; display: inline-flex; align-items: center; gap: 5px;
+    cursor: pointer; font-family: inherit;
+  }
+  .pill .cnt { font-size: 10.5px; opacity: .75; font-variant-numeric: tabular-nums; }
+  .pill.active { background: var(--wb-brand-500); color: #F6EFDF; }
+  .row2-before { display: flex; gap: 8px; align-items: center; }
+  .sel-before {
+    height: 38px; border: 1px solid var(--wb-line-2); background: var(--wb-surface);
+    color: var(--wb-ink-2); border-radius: 10px; padding: 0 30px 0 12px; font-size: 12.5px;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-family: inherit;
+  }
+  .sel-before .arr { margin-left: auto; color: var(--wb-ink-3); font-size: 10px; }
+  .btn-ghost {
+    height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--wb-line-2);
+    background: transparent; color: var(--wb-ink-2); font-size: 12.5px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
+  }
+  .search-before { position: relative; width: 300px; flex-shrink: 0; }
+  .search-before input {
+    height: 38px; width: 100%; border: 1px solid var(--wb-line-2); background: var(--wb-surface);
+    color: var(--wb-ink); border-radius: 10px; padding: 0 30px 0 32px; font-size: 12.5px; outline: none;
+    font-family: inherit;
+  }
+  .search-before .ico { position: absolute; left: 11px; top: 12px; color: var(--wb-ink-3); }
+  .search-before kbd {
+    position: absolute; right: 9px; top: 10px; font-size: 10px; color: var(--wb-ink-3);
+    border: 1px solid var(--wb-line-2); border-radius: 5px; padding: 1px 6px; background: var(--wb-surface-2);
+  }
+
+  /* AFTER：统一控件高度 34px */
+  .fbar-after { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .fbar-r1 { display: flex; gap: 10px; align-items: center; }
+  .pills-after {
+    display: flex; gap: 2px; flex-wrap: wrap; background: var(--wb-surface);
+    border: 1px solid var(--wb-line); border-radius: 12px; padding: 3px; flex: 1; min-width: 0;
+  }
+  .pill-a {
+    border: none; background: transparent; color: var(--wb-ink-2); font-size: 12px;
+    height: 28px; padding: 0 11px; border-radius: 9px; display: inline-flex; align-items: center;
+    gap: 6px; cursor: pointer; font-family: inherit; transition: background .15s, opacity .15s;
+  }
+  .pill-a:hover { color: var(--wb-ink); background: var(--wb-surface-2); }
+  .pill-a.active { background: var(--wb-brand-500); color: #F6EFDF; }
+  .pill-a .sdot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .pill-a .cnt { font-size: 10.5px; opacity: .7; font-variant-numeric: tabular-nums; }
+  /* 零计数弱化 */
+  .pill-a.zero { color: var(--wb-ink-3); opacity: .55; }
+  .pill-a.zero .cnt { display: none; }
+  .pill-a.zero:hover { opacity: 1; }
+  .search-after { position: relative; width: 240px; flex-shrink: 0; }
+  .search-after input {
+    height: 34px; width: 100%; border: 1px solid var(--wb-line-2); background: var(--wb-surface);
+    color: var(--wb-ink); border-radius: 10px; padding: 0 30px 0 32px; font-size: 12.5px; outline: none;
+    font-family: inherit;
+  }
+  .search-after input:focus { border-color: var(--wb-brand-500); }
+  .search-after .ico { position: absolute; left: 11px; top: 10px; color: var(--wb-ink-3); }
+  .search-after kbd {
+    position: absolute; right: 9px; top: 8px; font-size: 10px; color: var(--wb-ink-3);
+    border: 1px solid var(--wb-line-2); border-radius: 5px; padding: 1px 6px; background: var(--wb-surface-2);
+  }
+  .fbar-r2 { display: flex; gap: 8px; align-items: center; }
+  .ctl34 { height: 34px; }
+  .sel-after {
+    height: 34px; border: 1px solid var(--wb-line-2); background: var(--wb-surface);
+    color: var(--wb-ink-2); border-radius: 10px; padding: 0 28px 0 12px; font-size: 12.5px;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-family: inherit;
+  }
+  .sel-after .arr { margin-left: auto; color: var(--wb-ink-3); font-size: 10px; }
+  .btn-ghost-a {
+    height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--wb-line-2);
+    background: transparent; color: var(--wb-ink-2); font-size: 12.5px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
+  }
+  .btn-ghost-a:hover { color: var(--wb-ink); background: var(--wb-surface-2); }
+  .btn-ghost-a.on { border-color: var(--wb-brand-400); color: var(--wb-brand-400); background: var(--wb-brand-soft); }
+  .fbar-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; font-size: 12px; color: var(--wb-ink-3); }
+  .fbar-meta .n { color: var(--wb-ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .clear-btn {
+    border: none; background: transparent; color: var(--wb-ink-3); font-size: 12px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px;
+    border-radius: 7px; font-family: inherit;
+  }
+  .clear-btn:hover { color: var(--wb-ink); background: var(--wb-surface-2); }
+
+  /* 表格 mock */
+  .tbl-card { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 14px; overflow: hidden; }
+  table.mock { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.mock th {
+    text-align: left; font-size: 11.5px; font-weight: 600; color: var(--wb-ink-3);
+    padding: 10px 14px; border-bottom: 1px solid var(--wb-line); white-space: nowrap;
+  }
+  table.mock td { padding: 12px 14px; border-bottom: 1px solid var(--wb-line); vertical-align: middle; }
+  table.mock tr:last-child td { border-bottom: none; }
+  table.mock tbody tr { transition: background .15s; }
+  table.mock tbody tr:hover { background: var(--wb-surface-2); }
+  .req-name { font-weight: 600; cursor: pointer; }
+  .req-name:hover { color: var(--wb-brand-400); }
+  .pb-label { color: var(--wb-ink-3); margin-right: 4px; }
+  .pb-line { display: flex; align-items: center; gap: 2px; color: var(--wb-ink-2); margin-bottom: 5px; }
+  .code {
+    font-family: var(--mono); font-size: 11.5px; border-radius: 6px; padding: 2px 7px;
+    background: var(--wb-surface-2); color: var(--wb-ink-2); cursor: pointer; white-space: nowrap;
+  }
+  .code:hover { color: var(--wb-brand-500); }
+  .code.mod-before { background: var(--wb-accent-soft); color: var(--wb-accent); }
+  [data-theme="light"] .code.mod-before { color: var(--wb-accent-600); }
+  /* AFTER：模块 chip 降噪 */
+  .code.mod-after { background: transparent; border: 1px solid var(--wb-line); color: var(--wb-ink-2); }
+  .code.mod-after:hover { border-color: var(--wb-line-2); color: var(--wb-brand-500); }
+  .code.mod-after.published { background: var(--wb-success-soft); border-color: transparent; color: var(--wb-success); }
+  .pm-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wb-ink-3); opacity: .5; flex-shrink: 0; }
+  .pm-dot.pub { background: var(--wb-success); opacity: 1; }
+  .pm-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; min-width: 0; }
+  /* 状态列 */
+  .st-cell { display: flex; align-items: center; gap: 8px; }
+  .st-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; cursor: pointer; transition: transform .15s; }
+  .st-dot:hover { transform: scale(1.25); }
+  .st-sel {
+    height: 28px; border: 1px solid var(--wb-line-2); background: var(--wb-surface);
+    color: var(--wb-ink-2); border-radius: 8px; padding: 0 24px 0 10px; font-size: 12px;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-family: inherit;
+    position: relative; white-space: nowrap;
+  }
+  .st-sel .arr { color: var(--wb-ink-3); font-size: 9px; }
+  /* AFTER：状态点内嵌进触发器 */
+  .st-sel-a { height: 28px; border: 1px solid var(--wb-line-2); background: var(--wb-surface);
+    color: var(--wb-ink-2); border-radius: 8px; padding: 0 24px 0 10px; font-size: 12px;
+    display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .st-sel-a .sdot { width: 8px; height: 8px; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
+  .st-sel-a .sdot:hover { box-shadow: 0 0 0 3px var(--wb-brand-soft); }
+  .st-sel-a .arr { color: var(--wb-ink-3); font-size: 9px; margin-left: auto; }
+  /* 操作列 */
+  .acts { display: flex; justify-content: flex-end; gap: 2px; }
+  .ic {
+    width: 28px; height: 28px; border-radius: 7px; border: none; background: transparent;
+    color: var(--wb-ink-3); display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 13px;
+  }
+  .ic:hover { background: var(--wb-surface-2); color: var(--wb-ink); }
+  .ic.del:hover { color: var(--wb-danger); }
+  /* AFTER：桌面 hover 浮现 */
+  .acts-hover .ic { opacity: 0; transition: opacity .15s; }
+  tr:hover .acts-hover .ic { opacity: 1; }
+  .acts-hover .ic.always { opacity: 1; }
+
+  /* 状态色 */
+  .c-dev { background: var(--wb-brand-400); }
+  .c-test { background: var(--wb-blue, #8FB0CE); }
+  .c-ready { background: var(--wb-purple, #A593C4); }
+  .c-paused { background: var(--wb-ink-3); }
+  .c-pub { background: var(--wb-success); }
+  .c-arch { background: var(--wb-ink-3); opacity: .5; }
+  .c-pending { background: var(--wb-warn); }
+  .c-notstart { background: var(--wb-ink-3); }
+
+  /* 规范表 */
+  table.spec { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 10px 0 4px; }
+  table.spec th, table.spec td { border: 1px solid var(--wb-line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  table.spec th { background: var(--wb-surface); color: var(--wb-ink-2); font-size: 12px; white-space: nowrap; }
+  table.spec td { color: var(--wb-ink-2); }
+  table.spec td b { color: var(--wb-ink); font-weight: 600; }
+
+  /* 代码块 */
+  pre {
+    background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 10px;
+    padding: 14px 16px; font-size: 12px; font-family: var(--mono); overflow-x: auto;
+    color: var(--wb-ink-2); line-height: 1.7; margin: 8px 0 16px;
+  }
+  pre .cm { color: var(--wb-ink-3); }
+  pre .kw { color: var(--wb-brand-400); }
+  .note { font-size: 12px; color: var(--wb-ink-3); margin-top: 8px; }
+</style>
+</head>
+<body>
+<button class="theme-toggle" onclick="const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'">切换明暗主题</button>
+<div class="wrap">
+  <h1>需求清单 · 筛选区与列表样式优化</h1>
+  <p class="sub">结论：列表结构不用重做，筛选区值得重排（4 处）；表格只做 3 处降噪。逻辑 / URL 同步 / 排序 / 批量全部不动。</p>
+
+  <!-- ============ 01 现状诊断 ============ -->
+  <h2><span class="no">01</span>现状诊断</h2>
+  <p class="desc">按截图 1:1 复刻的 BEFORE（暗色），标注 4 个问题点：</p>
+  <div class="canvas mock-page">
+    <div class="fbar-before ctl-h-before">
+      <div class="fbar-left">
+        <div class="pills-before">
+          <button class="pill">全部 <span class="cnt">188</span></button>
+          <button class="pill active">待开发 <span class="cnt">2</span></button>
+          <button class="pill">开发中 <span class="cnt">0</span></button>
+          <button class="pill">测试中 <span class="cnt">0</span></button>
+          <button class="pill">待上线 <span class="cnt">0</span></button>
+          <button class="pill">暂停 <span class="cnt">0</span></button>
+          <button class="pill">已上线 <span class="cnt">118</span></button>
+          <button class="pill">已归档 <span class="cnt">68</span></button>
+        </div>
+        <div class="row2-before">
+          <button class="sel-before">全部项目 <span class="arr">▾</span></button>
+          <button class="btn-ghost">⇄ 批量</button>
+        </div>
+      </div>
+      <div class="search-before">
+        <span class="ico">⌕</span>
+        <input placeholder="搜索名称 / 分支 / 模块 / 备注…" readonly>
+        <kbd>/</kbd>
+      </div>
+    </div>
+    <div class="tbl-card">
+      <table class="mock">
+        <thead><tr>
+          <th style="min-width:180px">需求名称</th><th style="min-width:220px">项目 / 分支</th>
+          <th style="min-width:200px">发布模块</th><th>状态</th><th style="text-align:right">操作</th>
+        </tr></thead>
+        <tbody>
+          <tr>
+            <td><div class="req-name">可灵福利平台</div></td>
+            <td>
+              <div class="pb-line"><span class="pb-label">项目:</span>icare-zfl-febase</div>
+              <div class="pb-line"><span class="pb-label">分支:</span><span class="code">feature/20261201/REQ-02425</span></div>
+            </td>
+            <td>
+              <div class="pm-row"><span class="pm-dot"></span><span class="code mod-before">icare-zfl-febase: 全量</span></div>
+            </td>
+            <td><div class="st-cell"><span class="st-dot c-dev"></span><button class="st-sel">待开发 <span class="arr">▾</span></button></div></td>
+            <td><div class="acts"><button class="ic">✎</button><button class="ic">⊕</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+          </tr>
+          <tr>
+            <td><div class="req-name">快手微章按年度区分-前端</div><div style="font-size:11.5px;color:var(--wb-ink-3);margin-top:3px">12月中旬上线</div></td>
+            <td>
+              <div class="pb-line"><span class="pb-label">项目:</span>icare-zfl-febase</div>
+              <div class="pb-line"><span class="pb-label">分支:</span>—</div>
+            </td>
+            <td>
+              <div class="pm-row"><span class="pm-dot"></span><span class="code mod-before">icare-zfl-febase: wh-rk</span></div>
+            </td>
+            <td><div class="st-cell"><span class="st-dot c-dev"></span><button class="st-sel">待开发 <span class="arr">▾</span></button></div></td>
+            <td><div class="acts"><button class="ic">✎</button><button class="ic">⊕</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:12px;color:var(--wb-ink-3);margin-top:10px">共 2 条需求</p>
+  </div>
+  <div class="callout bad"><span class="pin">1</span><span><b>四套控件四个高度</b>：pill 条（约 31px）、项目下拉（38px）、批量按钮（38px）、搜索框（38px）混排，视觉上「对不齐」，这是筛选区看着乱的最大来源。</span></div>
+  <div class="callout bad"><span class="pin">2</span><span><b>零计数噪音</b>：「开发中 0 / 测试中 0 / 待上线 0 / 暂停 0」四个 0 占掉 1/3 宽度，且 8 个 pill 全无状态色，扫读要逐个读字。</span></div>
+  <div class="callout bad"><span class="pin">3</span><span><b>第二行大片空洞</b>：项目下拉 + 批量挤在左下角，右侧空白；而「共 2 条需求」孤零零挂在页面最底部——统计信息放错了地方。</span></div>
+  <div class="callout bad"><span class="pin">4</span><span><b>状态列双重标识</b>：色点（点击=筛选）+ 下拉（点击=改状态）并排，职能不同但视觉重复；且模块 chip 的 amber 实底在整行里最抢眼，喧宾夺主。</span></div>
+
+  <!-- ============ 02 筛选区 AFTER ============ -->
+  <h2><span class="no">02</span>筛选区 AFTER（可交互，试试 hover）</h2>
+  <p class="desc">不换骨架，只做四件事：控件高度统一 34px、pill 加状态色点、零计数弱化、「共 N 条 + 清除筛选」上移到第二行右侧。</p>
+  <div class="pair">
+    <div>
+      <span class="tag before">BEFORE</span>
+      <div class="canvas mock-page" style="padding:16px">
+        <div class="fbar-before ctl-h-before">
+          <div class="fbar-left">
+            <div class="pills-before">
+              <button class="pill">全部 <span class="cnt">188</span></button>
+              <button class="pill active">待开发 <span class="cnt">2</span></button>
+              <button class="pill">开发中 <span class="cnt">0</span></button>
+              <button class="pill">测试中 <span class="cnt">0</span></button>
+              <button class="pill">暂停 <span class="cnt">0</span></button>
+              <button class="pill">已上线 <span class="cnt">118</span></button>
+            </div>
+            <div class="row2-before">
+              <button class="sel-before">全部项目 <span class="arr">▾</span></button>
+              <button class="btn-ghost">⇄ 批量</button>
+            </div>
+          </div>
+          <div class="search-before"><span class="ico">⌕</span><input readonly><kbd>/</kbd></div>
+        </div>
+        <div style="height:44px"></div>
+        <p style="font-size:12px;color:var(--wb-ink-3)">共 2 条需求（页面最底部）</p>
+      </div>
+    </div>
+    <div>
+      <span class="tag after">AFTER</span>
+      <div class="canvas mock-page" style="padding:16px">
+        <div class="fbar-after">
+          <div class="fbar-r1">
+            <div class="pills-after">
+              <button class="pill-a">全部 <span class="cnt">188</span></button>
+              <button class="pill-a active"><span class="sdot c-dev"></span>待开发 <span class="cnt">2</span></button>
+              <button class="pill-a zero"><span class="sdot c-dev"></span>开发中 <span class="cnt">0</span></button>
+              <button class="pill-a zero"><span class="sdot c-test"></span>测试中 <span class="cnt">0</span></button>
+              <button class="pill-a zero"><span class="sdot c-ready"></span>待上线 <span class="cnt">0</span></button>
+              <button class="pill-a zero"><span class="sdot c-paused"></span>暂停 <span class="cnt">0</span></button>
+              <button class="pill-a"><span class="sdot c-pub"></span>已上线 <span class="cnt">118</span></button>
+              <button class="pill-a"><span class="sdot c-arch"></span>已归档 <span class="cnt">68</span></button>
+            </div>
+            <div class="search-after"><span class="ico">⌕</span><input placeholder="搜索名称 / 分支 / 模块…" readonly><kbd>/</kbd></div>
+          </div>
+          <div class="fbar-r2">
+            <button class="sel-after ctl34">全部项目 <span class="arr">▾</span></button>
+            <button class="btn-ghost-a ctl34">⇄ 批量</button>
+            <div class="fbar-meta">
+              共 <span class="n">2</span> 条
+              <button class="clear-btn">↺ 清除筛选</button>
+            </div>
+          </div>
+        </div>
+        <div style="height:44px"></div>
+        <p class="note">「共 N 条」上移后，表格底部的孤行删除。</p>
+      </div>
+    </div>
+  </div>
+  <div class="callout good">① pill 条 / 项目下拉 / 批量按钮 / 搜索框统一 34px 控件高度（pill 内部 28px），一行内四套控件终于对齐。</div>
+  <div class="callout good">② 每个 pill 前加状态色点（数据源现成：<code>statusMeta(s).dot</code>，移动端「更多」下拉已在用）；cnt=0 的 pill 隐藏数字 + 文字降到 55% 透明度，hover 恢复——信息还在、一键可达，但不再是四个「0」。</div>
+  <div class="callout good">③ 第二行右侧放「共 N 条 · 清除筛选」：空洞有了用途，底部孤行删掉；「清除筛选」只在有激活筛选时出现（复用现有 hasActiveFilter）。</div>
+  <div class="callout good">④ 搜索框 300→240px，与 pill 条同排不再顶挤；项目下拉换 WbSelect（现状还是旧 Select.tsx，正好收敛）。</div>
+
+  <!-- ============ 03 列表 AFTER ============ -->
+  <h2><span class="no">03</span>列表区 AFTER（可交互，试试 hover 行）</h2>
+  <p class="desc">结构、列顺序、复制交互全不动，三处降噪：模块 chip 去实底、状态点内嵌进下拉触发器、操作图标桌面端 hover 浮现。</p>
+  <div class="pair">
+    <div>
+      <span class="tag before">BEFORE</span>
+      <div class="canvas mock-page" style="padding:16px">
+        <div class="tbl-card">
+          <table class="mock">
+            <thead><tr>
+              <th style="min-width:180px">需求名称</th><th style="min-width:210px">项目 / 分支</th>
+              <th style="min-width:200px">发布模块</th><th>状态</th><th style="text-align:right">操作</th>
+            </tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="req-name">可灵福利平台</div></td>
+                <td>
+                  <div class="pb-line"><span class="pb-label">项目:</span>icare-zfl-febase</div>
+                  <div class="pb-line"><span class="pb-label">分支:</span><span class="code">feature/20261201/REQ-02425</span></div>
+                </td>
+                <td><div class="pm-row"><span class="pm-dot"></span><span class="code mod-before">icare-zfl-febase: 全量</span></div></td>
+                <td><div class="st-cell"><span class="st-dot c-dev"></span><button class="st-sel">待开发 <span class="arr">▾</span></button></div></td>
+                <td><div class="acts"><button class="ic">✎</button><button class="ic">⊕</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+              </tr>
+              <tr>
+                <td><div class="req-name">快手微章按年度区分-前端</div><div style="font-size:11.5px;color:var(--wb-ink-3);margin-top:3px">12月中旬上线</div></td>
+                <td>
+                  <div class="pb-line"><span class="pb-label">项目:</span>icare-zfl-febase</div>
+                  <div class="pb-line"><span class="pb-label">分支:</span>—</div>
+                </td>
+                <td><div class="pm-row"><span class="pm-dot pub"></span><span class="code mod-before published">icare-zfl-febase: wh-rk</span></div></td>
+                <td><div class="st-cell"><span class="st-dot c-pub"></span><button class="st-sel">已上线 <span class="arr">▾</span></button></div></td>
+                <td><div class="acts"><button class="ic">✎</button><button class="ic">⊕</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+              </tr>
+              <tr>
+                <td><div class="req-name">年度账单详情页改版 <span style="font-size:10.5px;background:var(--wb-brand-soft);color:var(--wb-brand-400);border-radius:5px;padding:1px 5px;vertical-align:middle">工单</span></div></td>
+                <td>
+                  <div class="pb-line"><span class="pb-label">项目:</span>icare-ks、icare-my</div>
+                  <div class="pb-line"><span class="pb-label">分支:</span><span class="code">feature/20261128/REQ-02418</span></div>
+                </td>
+                <td>
+                  <div class="pm-row"><span class="pm-dot pub"></span><span class="code mod-before published">icare-ks: detail</span></div>
+                  <div class="pm-row"><span class="pm-dot"></span><span class="code mod-before">icare-my: 全量</span></div>
+                </td>
+                <td><div class="st-cell"><span class="st-dot c-test"></span><button class="st-sel">测试中 <span class="arr">▾</span></button></div></td>
+                <td><div class="acts"><button class="ic">✎</button><button class="ic">⊕</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="tag after">AFTER</span>
+      <div class="canvas mock-page" style="padding:16px">
+        <div class="tbl-card">
+          <table class="mock">
+            <thead><tr>
+              <th style="min-width:180px">需求名称</th><th style="min-width:210px">项目 / 分支</th>
+              <th style="min-width:200px">发布模块</th><th>状态</th><th style="text-align:right">操作</th>
+            </tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="req-name">可灵福利平台</div></td>
+                <td>
+                  <div class="pb-line"><span class="pb-label">项目:</span>icare-zfl-febase</div>
+                  <div class="pb-line"><span class="pb-label">分支:</span><span class="code">feature/20261201/REQ-02425</span></div>
+                </td>
+                <td><div class="pm-row"><span class="pm-dot"></span><span class="code mod-after">icare-zfl-febase: 全量</span></div></td>
+                <td><button class="st-sel-a"><span class="sdot c-dev" title="点击筛选「待开发」"></span>待开发 <span class="arr">▾</span></button></td>
+                <td><div class="acts acts-hover"><button class="ic always">⊕</button><button class="ic">✎</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+              </tr>
+              <tr>
+                <td><div class="req-name">快手微章按年度区分-前端</div><div style="font-size:11.5px;color:var(--wb-ink-3);margin-top:3px">12月中旬上线</div></td>
+                <td>
+                  <div class="pb-line"><span class="pb-label">项目:</span>icare-zfl-febase</div>
+                  <div class="pb-line"><span class="pb-label">分支:</span>—</div>
+                </td>
+                <td><div class="pm-row"><span class="pm-dot pub"></span><span class="code mod-after published">icare-zfl-febase: wh-rk</span></div></td>
+                <td><button class="st-sel-a"><span class="sdot c-pub" title="点击筛选「已上线」"></span>已上线 <span class="arr">▾</span></button></td>
+                <td><div class="acts acts-hover"><button class="ic always">⊕</button><button class="ic">✎</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+              </tr>
+              <tr>
+                <td><div class="req-name">年度账单详情页改版 <span style="font-size:10.5px;background:var(--wb-brand-soft);color:var(--wb-brand-400);border-radius:5px;padding:1px 5px;vertical-align:middle">工单</span></div></td>
+                <td>
+                  <div class="pb-line"><span class="pb-label">项目:</span>icare-ks、icare-my</div>
+                  <div class="pb-line"><span class="pb-label">分支:</span><span class="code">feature/20261128/REQ-02418</span></div>
+                </td>
+                <td>
+                  <div class="pm-row"><span class="pm-dot pub"></span><span class="code mod-after published">icare-ks: detail</span></div>
+                  <div class="pm-row"><span class="pm-dot"></span><span class="code mod-after">icare-my: 全量</span></div>
+                </td>
+                <td><button class="st-sel-a"><span class="sdot c-test" title="点击筛选「测试中」"></span>测试中 <span class="arr">▾</span></button></td>
+                <td><div class="acts acts-hover"><button class="ic always">⊕</button><button class="ic">✎</button><button class="ic">⧉</button><button class="ic del">🗑</button></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="callout good">⑤ <b>模块 chip 去实底</b>：amber 实底 → 透明底 + 细描边 + 等宽字（已上线保留 success tint）。行内最响的元素让位给需求名；复制交互不变。分支名本来就是中性样式，两列视觉权重一致了。</div>
+  <div class="callout good">⑥ <b>状态点内嵌触发器</b>：独立的筛选色点收进状态下拉左侧，成为 WbSelect「有值=左圆点」语法的状态色版——点圆点=筛选该状态（stopPropagation），点其余=开下拉改状态。一个元素、两个热区，双重标识合并。</div>
+  <div class="callout good">⑦ <b>操作图标 hover 浮现</b>（桌面）：4 个图标常显 → 行 hover 才浮现，仅「生成待办 ⊕」常显（高频入口）。移动端卡片不受影响。删除每行 4×28px 的常驻视觉噪音。</div>
+  <div class="callout good">⑧ <b>项目 / 分支标签</b>：保留现状不动（已是 ink-3 弱化，信息结构清晰，改动收益低）。</div>
+
+  <!-- ============ 04 状态规范 ============ -->
+  <h2><span class="no">04</span>状态规范</h2>
+  <table class="spec">
+    <tr><th style="width:150px">元素</th><th>默认态</th><th>hover / 激活</th><th>说明</th></tr>
+    <tr><td><b>状态 pill</b></td><td>透明底 + 状态色点 + ink-2 文字 + 计数</td><td>surface-2 底；active = brand-500 实底白字</td><td>cnt=0：隐藏计数、文字 opacity .55，hover 恢复；色点取 statusMeta(s).dot 对应色</td></tr>
+    <tr><td><b>项目下拉</b></td><td>34px，surface 底 / line-2 描边</td><td>聚焦 brand-500 描边</td><td>换 WbSelect（searchable + clearable），props 不变</td></tr>
+    <tr><td><b>共 N 条</b></td><td>第二行右侧，数字 ink-2 加粗</td><td>—</td><td>表格底部孤行删除</td></tr>
+    <tr><td><b>清除筛选</b></td><td>隐藏</td><td>hasActiveFilter 时显示；hover surface-2 底</td><td>调现有 clearFilters()</td></tr>
+    <tr><td><b>模块 chip</b></td><td>透明底 + line 描边 + 等宽字</td><td>hover 文字 brand-500</td><td>published = success-soft 底 + success 字；复制反馈仍用品牌色</td></tr>
+    <tr><td><b>状态触发器</b></td><td>28px，内嵌 8px 状态色点</td><td>点色点=筛选（色点外圈 brand-soft 环）；点其余=开下拉</td><td>色点点击 stopPropagation，与现有 dot 行为一致</td></tr>
+    <tr><td><b>行操作</b></td><td>桌面：⊕ 常显，其余 opacity 0</td><td>行 hover 全部浮现；删除 hover danger 色</td><td>移动端卡片操作保持常显</td></tr>
+  </table>
+
+  <!-- ============ 05 改动点 ============ -->
+  <h2><span class="no">05</span>可直接抄的改动点</h2>
+  <p class="desc">CSS 替换为主，TSX 三处小改。浅色主题零额外适配（全部走现有变量）。</p>
+
+  <pre><span class="cm">/* ---- ① 控件高度统一（index.css，wb-filter-bar 区域） ---- */</span>
+.wb-filter-bar { <span class="kw">align-items</span>: center; }  <span class="cm">/* 原.flex-start 可去掉，改为纵向两行 */</span>
+.wb-pill { padding: 5px 11px; }              <span class="cm">/* 高度收一档对齐 34px */</span>
+
+<span class="cm">/* ---- ② pill 状态色点 + 零计数弱化 ---- */</span>
+.wb-pill .sdot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.wb-pill.zero { color: var(--wb-ink-3); opacity: .55; }
+.wb-pill.zero .cnt { display: none; }
+.wb-pill.zero:hover { opacity: 1; }
+
+<span class="cm">/* ---- ③ 模块 chip 降噪（替换现有 .wb-code.module） ---- */</span>
+.wb-code.module {
+  background: transparent;
+  border: 1px solid var(--wb-line);
+  color: var(--wb-ink-2);
+}
+html.dark .wb-code.module { color: var(--wb-ink-2); }
+.wb-code.module.published {
+  background: var(--wb-success-soft); border-color: transparent; color: var(--wb-success);
+}
+html.dark .wb-code.module.published { color: var(--wb-success); }
+
+<span class="cm">/* ---- ④ 行操作桌面 hover 浮现 ---- */</span>
+@media (hover: hover) {
+  .wb-row-actions .wb-icon-sm { opacity: 0; transition: opacity .15s; }
+  .wb-row-actions .wb-icon-sm.always,        <span class="cm">/* 生成待办入口 */</span>
+  tr:hover .wb-row-actions .wb-icon-sm { opacity: 1; }
+}</pre>
+
+  <pre><span class="cm">{/* ---- ⑤ TSX：pill 加色点 + 零计数 class（RequirementTable.tsx 三处 pill 渲染） ---- */}</span>
+&lt;button
+  onClick={() =&gt; setStatusFilter(s)}
+  className={`wb-pill ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
+&gt;
+  {s !== 'all' && &lt;span className={`sdot ${statusMeta(s).dot}`} /&gt;}
+  {statusMeta(s).label}
+  &lt;span className="cnt"&gt;{counts[s]}&lt;/span&gt;
+&lt;/button&gt;
+
+<span class="cm">{/* ---- ⑥ TSX：「共 N 条 + 清除筛选」放进筛选区第二行 ---- */}</span>
+&lt;div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}&gt;
+  &lt;span style={{ fontSize: 12, color: 'var(--wb-ink-3)' }}&gt;
+    共 &lt;b style={{ color: 'var(--wb-ink-2)' }}&gt;{filtered.length}&lt;/b&gt; 条
+  &lt;/span&gt;
+  {hasActiveFilter && (
+    &lt;button className="wb-btn-ghost" onClick={clearFilters} style={{ height: 30, padding: '0 8px' }}&gt;
+      ↺ 清除筛选
+    &lt;/button&gt;
+  )}
+&lt;/div&gt;
+<span class="cm">// 同步删除表格下方的 &lt;p&gt;共 {filtered.length} 条需求&lt;/p&gt;</span>
+
+<span class="cm">{/* ---- ⑦ TSX：状态列点内嵌触发器（替换原 dot + Select 双元素） ---- */}</span>
+<span class="cm">// WbSelect 传 prefixDot 即可；前缀点 onClick={e =&gt; { e.stopPropagation(); setStatusFilter(r.status) }}</span>
+&lt;WbSelect
+  size="sm"
+  value={r.status}
+  prefixDot={&lt;span className={`sdot ${statusMeta(r.status).dot}`} /&gt;}
+  onPrefixClick={() =&gt; setStatusFilter(r.status)}
+  onChange={(s) =&gt; s && onStatusChange(r.id, s)}
+  options={visibleStatusOptions(visibleStatuses, r.status)}
+/&gt;
+
+<span class="cm">{/* ---- ⑧ TSX：生成待办按钮加 always class ---- */}</span>
+<span class="cm">// AddTodoIconButton 的 className 加 'always'，其余 wb-icon-sm 不动</span></pre>
+
+  <p class="note">改动量：CSS 约 20 行替换 + TSX 约 25 行（pill 三处渲染合并、状态列、共 N 条上移）。状态点内嵌依赖 WbSelect 加 prefixDot / onPrefixClick 两个 props（约 8 行）——WbSelect 已是全站唯一下拉，这里顺手把需求列表的旧 Select.tsx 三处用法收敛掉。所有筛选/排序/URL 同步/批量逻辑零改动。</p>
+</div>
+</body>
+</html>

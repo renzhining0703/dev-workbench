@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待办列表 · 完成态样式优化设计稿</title>
+<style>
+  :root {
+    --wb-bg: #0C1310;
+    --wb-bg-2: #0A100D;
+    --wb-surface: #111A16;
+    --wb-surface-2: #16211C;
+    --wb-ink: #E8EDE9;
+    --wb-ink-2: #A5AFA9;
+    --wb-ink-3: #6E7A73;
+    --wb-brand-700: #123527;
+    --wb-brand-600: #2A7056;
+    --wb-brand-500: #35836A;
+    --wb-brand-400: #4E9C82;
+    --wb-accent: #D9A441;
+    --wb-line: #22302A;
+    --wb-line-2: #2E3C35;
+    --wb-danger: #E0836E;
+    --wb-danger-soft: #3A231E;
+    --wb-success: #5BBF8A;
+    --wb-warn: #D9B36A;
+    --wb-font: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--wb-bg); color: var(--wb-ink);
+    font-family: var(--wb-font);
+    padding: 40px 24px 80px; max-width: 1080px; margin: 0 auto;
+    line-height: 1.6;
+  }
+  h1 { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { font-size: 12.5px; color: var(--wb-ink-3); margin-bottom: 36px; }
+  h2 { font-size: 17px; font-weight: 700; margin: 44px 0 14px; padding-left: 10px; border-left: 3px solid var(--wb-brand-500); }
+  h2 .no { color: var(--wb-brand-400); margin-right: 8px; font-size: 14px; }
+  p.desc { font-size: 13.5px; color: var(--wb-ink-2); margin-bottom: 16px; }
+
+  .issues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .issue { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 12px; padding: 16px; }
+  .issue .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; margin-bottom: 10px; font-weight: 600; background: #33290F; color: var(--wb-warn); }
+  .issue b { display: block; font-size: 13.5px; margin-bottom: 6px; }
+  .issue span { font-size: 12.5px; color: var(--wb-ink-2); }
+  .issue code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+
+  .ba { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .ba .col { border-radius: 12px; padding: 16px; border: 1px solid var(--wb-line); background: var(--wb-surface); }
+  .ba .col.after { border-color: var(--wb-brand-600); }
+  .ba .label { font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+  .ba .before .label { color: var(--wb-danger); }
+  .ba .after .label { color: var(--wb-success); }
+  .ba .note { font-size: 11.5px; color: var(--wb-ink-3); margin-top: 10px; }
+
+  /* ============ 待办行 mock ============ */
+  .list { background: var(--wb-surface); border: 1px solid var(--wb-line); border-radius: 14px; padding: 12px; }
+  .trow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; }
+  .trow:hover { background: var(--wb-surface-2); }
+  .check {
+    width: 18px; height: 18px; border-radius: 6px; flex-shrink: 0;
+    border: 1.5px solid var(--wb-line-2); background: transparent;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: transparent; cursor: pointer;
+  }
+  .check.on { background: var(--wb-brand-600); border-color: var(--wb-brand-600); color: #fff; }
+  .pri { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .pri.normal { background: var(--wb-brand-500); }
+  .pri.low { background: var(--wb-ink-3); }
+  .main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .content { font-size: 13px; color: var(--wb-ink); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .time { font-size: 11px; color: var(--wb-ink-3); flex-shrink: 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-size: 11px; padding: 1px 8px; border-radius: 7px;
+    background: var(--wb-surface-2); color: var(--wb-ink-2);
+    border: 1px solid var(--wb-line); flex-shrink: 0;
+  }
+  .chip.req { cursor: pointer; }
+  .chip.req:hover { border-color: var(--wb-brand-400); color: var(--wb-brand-400); }
+  .chip.locked { cursor: default; opacity: .55; border-style: solid; }
+  .prio-chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 7px; background: var(--wb-surface-2); color: var(--wb-ink-2); flex-shrink: 0; cursor: pointer; }
+  .prio-chip.locked { cursor: default; opacity: .5; }
+  .ops { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .op { width: 24px; height: 24px; border: none; background: transparent; border-radius: 7px; color: var(--wb-ink-3); font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .op:hover { background: var(--wb-surface-2); color: var(--wb-brand-400); }
+  .op.del:hover { color: var(--wb-danger); }
+
+  /* BEFORE 完成态：划线 + 全套按钮 */
+  .row-done-old .content { color: var(--wb-ink-3); text-decoration: line-through; }
+  .row-done-old .pri { opacity: .4; }
+
+  /* AFTER 完成态：置灰不划线 + 只留勾选和删除 */
+  .row-done-new { background: transparent; }
+  .row-done-new:hover { background: var(--wb-surface-2); }
+  .row-done-new .content { color: var(--wb-ink-3); text-decoration: none; }
+  .row-done-new .pri { opacity: .3; }
+  .row-done-new .time { color: var(--wb-ink-3); }
+  .fade-in { opacity: 0; }
+  .trow:hover .fade-in { opacity: 1; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--wb-surface); border-radius: 12px; overflow: hidden; border: 1px solid var(--wb-line); }
+  th { text-align: left; padding: 10px 14px; font-size: 12px; color: var(--wb-ink-3); font-weight: 600; background: var(--wb-surface-2); border-bottom: 1px solid var(--wb-line); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--wb-line); color: var(--wb-ink-2); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td b { color: var(--wb-ink); font-weight: 600; }
+  td code { font-size: 11.5px; color: var(--wb-accent); background: rgba(217,164,65,.08); padding: 1px 5px; border-radius: 4px; }
+  .yes { color: var(--wb-success); font-weight: 600; }
+  .no2 { color: var(--wb-danger); font-weight: 600; }
+  .dim { color: var(--wb-ink-3); }
+
+  pre {
+    background: var(--wb-bg-2); border: 1px solid var(--wb-line); border-radius: 12px;
+    padding: 16px 18px; font-size: 12.5px; line-height: 1.7;
+    overflow-x: auto; font-family: 'JetBrains Mono', Menlo, monospace;
+    color: var(--wb-ink-2); white-space: pre;
+  }
+  pre .c { color: var(--wb-ink-3); }
+  pre .k { color: var(--wb-brand-400); }
+  pre .v { color: var(--wb-accent); }
+  .note { font-size: 12.5px; color: var(--wb-ink-3); margin-top: 10px; }
+  @media (max-width: 760px) { .issues { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>待办列表 · 完成态样式优化设计稿</h1>
+<div class="meta">适用：TodoRow（首页今日待办 / 待办页列表共用）· 规则：完成 = 不划线 + 置灰 + 不可编辑 · 暗色主题 · 2026-12-02</div>
+
+<h2><span class="no">01</span>现状诊断</h2>
+<div class="issues">
+  <div class="issue">
+    <span class="tag">划线难看</span>
+    <b>line-through 切碎长文案</b>
+    <span><code>.done .content</code> 的删除线横穿中文和 chip 之间的空隙，长待办名（如「装修数据重复发布 - 导致装修数据丢失」）被划得支离破碎，信息可读性反而下降。置灰本身已足够表达「完成」。</span>
+  </div>
+  <div class="issue">
+    <span class="tag">完成态仍可编辑</span>
+    <b>铅笔 / 关联 / 优先级全都还能点</b>
+    <span>完成行的编辑铅笔、修改关联、关联 chip、优先级切换全部保持激活——对已完成事项改优先级、换关联都是无意义操作，还容易误触。</span>
+  </div>
+  <div class="issue">
+    <span class="tag">视觉层级</span>
+    <b>完成与未完成区分度不足</b>
+    <span>只差一条划线：chips、优先级、按钮的对比度与未完成行一致，列表里「还剩什么没干」一眼扫不出来。完成行应该整体退后一层。</span>
+  </div>
+</div>
+
+<h2><span class="no">02</span>Before / After（同一列表）</h2>
+<div class="ba">
+  <div class="col before">
+    <div class="label">BEFORE · 现在</div>
+    <div class="list">
+      <div class="trow">
+        <div class="check"></div>
+        <span class="pri normal"></span>
+        <div class="main"><span class="content">p2 页面文案变更</span></div>
+        <span class="prio-chip">·</span>
+        <div class="ops"><span class="op">🔗</span><span class="op">✎</span><span class="op del">✕</span></div>
+      </div>
+      <div class="trow row-done-old">
+        <div class="check on">✓</div>
+        <span class="pri normal"></span>
+        <div class="main">
+          <span class="content">快手年度账单-更换人气活动图片</span>
+          <span class="time">16:00 完成</span>
+          <span class="chip">🤖 机器人</span>
+          <span class="chip req">🔗 快手-年度账单-前端</span>
+        </div>
+        <span class="prio-chip">·</span>
+        <div class="ops"><span class="op">🔗</span><span class="op">✎</span><span class="op del">✕</span></div>
+      </div>
+      <div class="trow row-done-old">
+        <div class="check on">✓</div>
+        <span class="pri low"></span>
+        <div class="main"><span class="content">p2 页面文案变更</span><span class="time">16:01 完成</span><span class="chip">🤖 机器人</span><span class="chip req">🔗 快手-年度账单-前端</span></div>
+        <span class="prio-chip">·</span>
+        <div class="ops"><span class="op">🔗</span><span class="op">✎</span><span class="op del">✕</span></div>
+      </div>
+    </div>
+    <div class="note">划线穿过 chip 空隙；完成行的操作按钮与未完成行完全一样。</div>
+  </div>
+  <div class="col after">
+    <div class="label">AFTER · 不划线 + 置灰 + 操作收起</div>
+    <div class="list">
+      <div class="trow">
+        <div class="check"></div>
+        <span class="pri normal"></span>
+        <div class="main"><span class="content">p2 页面文案变更</span></div>
+        <span class="prio-chip">·</span>
+        <div class="ops"><span class="op">🔗</span><span class="op">✎</span><span class="op del">✕</span></div>
+      </div>
+      <div class="trow row-done-new">
+        <div class="check on">✓</div>
+        <span class="pri normal"></span>
+        <div class="main">
+          <span class="content">快手年度账单-更换人气活动图片</span>
+          <span class="time">16:00 完成</span>
+          <span class="chip">🤖 机器人</span>
+          <span class="chip req locked">🔗 快手-年度账单-前端</span>
+        </div>
+        <span class="prio-chip locked">·</span>
+        <div class="ops"><span class="op del fade-in">✕</span></div>
+      </div>
+      <div class="trow row-done-new">
+        <div class="check on">✓</div>
+        <span class="pri low"></span>
+        <div class="main"><span class="content">p2 页面文案变更</span><span class="time">16:01 完成</span><span class="chip">🤖 机器人</span><span class="chip req locked">🔗 快手-年度账单-前端</span></div>
+        <span class="prio-chip locked">·</span>
+        <div class="ops"><span class="op del fade-in">✕</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2><span class="no">03</span>状态规范表（按元素逐个定夺）</h2>
+<table>
+  <tr><th>元素</th><th>未完成</th><th>已完成（新）</th><th>说明</th></tr>
+  <tr><td><b>内容文字</b></td><td><code>--wb-ink</code> 400</td><td><span class="dim"><code>--wb-ink-3</code></span> · <span class="no2">去掉 line-through</span></td><td>置灰即「完成」，不再划线</td></tr>
+  <tr><td><b>勾选框</b></td><td>空框，点击标记完成</td><td class="yes">保留，可点击取消完成</td><td>唯一的「反悔」入口，状态回滚后一切恢复</td></tr>
+  <tr><td><b>优先级圆点</b></td><td>语义色</td><td><span class="dim">opacity .3</span></td><td>保留形状维持对齐，只淡化</td></tr>
+  <tr><td><b>优先级切换 chip</b></td><td>可点击循环切换</td><td class="no2">隐藏</td><td>完成事项改优先级无意义</td></tr>
+  <tr><td><b>编辑铅笔</b></td><td>点击进入行内编辑</td><td class="no2">隐藏</td><td>配合双击编辑禁用（TSX guard）</td></tr>
+  <tr><td><b>修改关联图标</b></td><td>点击打开选择器</td><td class="no2">隐藏</td><td>—</td></tr>
+  <tr><td><b>关联需求 chip</b></td><td>可点击更换/清除</td><td><span class="dim">纯展示锁定态</span>（opacity .55、去 hover、cursor default）</td><td>信息保留（统计口径仍有效），交互关闭</td></tr>
+  <tr><td><b>🤖 机器人 chip</b></td><td>正常展示</td><td><span class="dim">随行置灰</span></td><td>纯信息，保留展示</td></tr>
+  <tr><td><b>完成时间</b></td><td>—</td><td class="yes">保留「HH:mm 完成」</td><td>现状已有，不变</td></tr>
+  <tr><td><b>删除 ✕</b></td><td>常显（移动端）/ hover（PC 现有 del opacity 规则）</td><td class="yes">保留，hover 浮现</td><td>删除是列表管理不是内容编辑；PC 端 hover 才出现，避免误触</td></tr>
+  <tr><td><b>单击携带 AI</b></td><td>setAiFocusTodo</td><td class="yes">保留</td><td>只读行为，完成条目仍可能要 AI 复盘</td></tr>
+  <tr><td><b>行 hover 背景</b></td><td>surface-2</td><td>不变（保持轻反馈）</td><td>—</td></tr>
+</table>
+
+<h2><span class="no">04</span>交互细节</h2>
+<table>
+  <tr><th>场景</th><th>行为</th></tr>
+  <tr><td><b>取消完成</b></td><td>点勾选框 → 行瞬间恢复未完成态（颜色、chips、按钮全部回来），无动画过渡（状态切换要干脆）</td></tr>
+  <tr><td><b>双击编辑</b></td><td>done 行双击无效（TSX 加 guard：<code>if (todo.done) return</code>）；PC 铅笔已隐藏，双击是唯一隐藏入口，必须一起堵上</td></tr>
+  <tr><td><b>行内编辑态</b></td><td>编辑输入框样式不变（<code>wb-todo-edit</code>）；编辑中勾选框与操作区保持现状隐藏逻辑</td></tr>
+  <tr><td><b>昨日遗留区（muted）</b></td><td>本来就用 ink-3，与新完成态视觉一致，无需改</td></tr>
+  <tr><td><b>移动端</b></td><td>删除 ✕ 无 hover，保持常显（现状注释已说明「操作按钮常显（移动端无 hover）」，沿用媒体查询方案）</td></tr>
+</table>
+
+<h2><span class="no">05</span>改动点（可直接抄）</h2>
+<pre><span class="c">/* ① CSS（替换 index.css:1490-1491 的 done 规则） */</span>
+.wb-todo-row.done .wb-check { <span class="k">background</span>: <span class="v">var(--wb-brand-600)</span>; <span class="k">border-color</span>: <span class="v">var(--wb-brand-600)</span>; <span class="k">color</span>: <span class="v">#fff</span>; }
+<span class="c">/* 不再划线，整行退灰 */</span>
+.wb-todo-row.done .content { <span class="k">color</span>: <span class="v">var(--wb-ink-3)</span>; <span class="k">text-decoration</span>: none; }
+.wb-todo-row.done .pri { <span class="k">opacity</span>: .3; }
+.wb-todo-row.done .req-chip { <span class="k">cursor</span>: default; <span class="k">opacity</span>: .55; }
+.wb-todo-row.done .req-chip:hover { <span class="k">border-color</span>: <span class="v">var(--wb-line)</span>; <span class="k">color</span>: <span class="v">var(--wb-ink-2)</span>; <span class="k">background</span>: <span class="v">var(--wb-surface-2)</span>; }
+.wb-todo-row.done .src-chip { <span class="k">opacity</span>: .55; }
+<span class="c">/* PC 端完成行删除按钮 hover 浮现（移动端保持常显） */</span>
+.wb-todo-row.done .del { <span class="k">opacity</span>: 0; }
+.wb-todo-row.done:hover .del { <span class="k">opacity</span>: 1; }
+@media (max-width: 640px) { .wb-todo-row.done .del { <span class="k">opacity</span>: 1; } }
+
+<span class="c">// ② TSX（TodoRow.tsx）——完成态收起编辑类操作：</span>
+<span class="c">//   优先级切换 chip：{!editing && !todo.done && (…)}</span>
+<span class="c">//   修改关联图标：{!todo.done && requirements…(…)}</span>
+<span class="c">//   编辑铅笔：{!todo.done && (…)}</span>
+<span class="c">//   关联需求 chip：done 时不去 onClick（或直接渲染 span），title 改「已完成，关联仅展示」</span>
+<span class="c">//   双击编辑 guard：onDoubleClick={() => { if (!todo.done) startEdit() }}</span>
+<span class="c">//   删除 ✕ 保留不动</span></pre>
+
+<p class="note">逻辑零改动：onToggle / onRemove / onUpdate 的调用方式都不变，只是「完成态少渲染几个按钮 + 一个双击 guard」。浅色主题零适配（全部走现有变量）。muted（昨日遗留）与 done 视觉规则天然一致，互相不冲突。</p>
+
+</body>
+</html>

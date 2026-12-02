@@ -7,6 +7,9 @@
  *       --only            只处理这一个用户（测试用）
  *       --force           忽略「今天已提醒过」（测试用）
  * 定时：pm2 按 ecosystem.config.cjs 的 cron 每天 17:30 触发（autorestart:false，跑完即退）。
+ *       触发窗口守卫（2026-12-02）：只接受本地时间 17:20~17:40 的启动，窗口外直接跳过——
+ *       防 pm2 重启把 cron app 立即执行一次造成误发（12-02 00:33 重复发送事故的修复）；
+ *       手动补跑用 --force 跳过守卫（--force 原本就是测试语义，不与 17:30 自动触发冲突）。
  *
  * 口径（2026-12-01 用户定）：
  *   - 只提醒已开通「每日提醒」的用户；每天最多 1 次
@@ -33,6 +36,20 @@ const argVal = (flag) => {
 }
 const today = argVal('--date') ?? localDateStr(new Date())
 const only = argVal('--only')
+
+/** 触发窗口守卫：pm2 cron app 在进程重启时会被立刻执行一次，窗口外一律跳过（exit 0）。手动补跑传 --force。 */
+function assertTriggerWindow() {
+  const now = new Date()
+  const h = now.getHours()
+  const m = now.getMinutes()
+  if (h === 17 && m >= 20 && m <= 40) return
+  console.log(
+    `[timesheet-remind] 触发窗口守卫：当前本地时间 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}，` +
+      `不在 17:20~17:40 触发窗口内，跳过执行（pm2 重启误触发防护；手动补跑请加 --force）`,
+  )
+  process.exit(0)
+}
+if (!FORCE) assertTriggerWindow()
 
 const cfg = loadConfig(loadServerEnv())
 const SENDER_MAP_FILE = process.env.WB_SENDER_MAP ?? '/root/.openclaw/workspace/config/sender-map.tsv'

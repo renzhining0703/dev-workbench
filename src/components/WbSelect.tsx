@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 export interface WbSelectOption {
   value: string
@@ -20,6 +21,16 @@ interface WbSelectProps {
   searchable?: boolean
   /** 弹层底部出现「清除选择」项 */
   clearable?: boolean
+  /** sm = 28px 紧凑档（表格内联场景） */
+  size?: 'md' | 'sm'
+  /** 触发器左侧前缀元素（如状态色点），传入后替代默认的品牌圆点 */
+  prefixDot?: React.ReactNode
+  /** 前缀元素点击回调（内部已 stopPropagation，不会触发下拉开合） */
+  onPrefixClick?: () => void
+  /** 透传到包裹层的类名（控制宽度用） */
+  className?: string
+  /** 透传到包裹层的内联样式（定宽等） */
+  style?: React.CSSProperties
   disabled?: boolean
   ariaLabel?: string
   /** 弹层最小宽，默认 240 */
@@ -34,6 +45,11 @@ export function WbSelect({
   placeholder = '请选择…',
   searchable = false,
   clearable = false,
+  size = 'md',
+  prefixDot,
+  onPrefixClick,
+  className,
+  style,
   disabled = false,
   ariaLabel,
   popMinWidth = 240,
@@ -41,8 +57,19 @@ export function WbSelect({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [hl, setHl] = useState(-1)
+  /** 弹层 fixed 定位坐标（portal 到 body，避免被表格/卡片的 overflow 裁剪） */
+  const [popPos, setPopPos] = useState<{ top: number; left: number; width: number } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  /** 按触发器视口位置计算弹层坐标（默认下方展开，渲染后空间不足再翻转到上方） */
+  const placePop = () => {
+    const r = triggerRef.current?.getBoundingClientRect()
+    if (!r) return
+    setPopPos({ top: r.bottom + 4, left: r.left, width: r.width })
+  }
 
   const selected = options.find((o) => o.value === value)
 
@@ -67,11 +94,13 @@ export function WbSelect({
     return list
   }, [filtered])
 
-  // 点击外部 / Esc 关闭
+  // 点击外部 / Esc 关闭（弹层 portal 到 body，点击弹层不算外部）
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false)
+      const t = e.target as Node
+      if (wrapRef.current?.contains(t) || popRef.current?.contains(t)) return
+      setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
@@ -83,6 +112,34 @@ export function WbSelect({
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
+
+  // 打开时定位弹层；滚动/缩放跟随（fixed 定位不随页面滚动）
+  useEffect(() => {
+    if (!open) return
+    placePop()
+    const onMove = () => placePop()
+    window.addEventListener('scroll', onMove, true)
+    window.addEventListener('resize', onMove)
+    return () => {
+      window.removeEventListener('scroll', onMove, true)
+      window.removeEventListener('resize', onMove)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  // 弹层渲染后测高：下方空间不足时翻转到触发器上方
+  useEffect(() => {
+    if (!open || !popPos) return
+    const h = popRef.current?.offsetHeight
+    if (!h || h <= 0) return
+    if (popPos.top + h > window.innerHeight - 8) {
+      const r = triggerRef.current?.getBoundingClientRect()
+      if (!r) return
+      const top = Math.max(8, r.top - h - 4)
+      if (top !== popPos.top) setPopPos({ ...popPos, top })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, popPos])
 
   // 打开时：聚焦搜索框、高亮当前选中项
   useEffect(() => {
@@ -144,10 +201,11 @@ export function WbSelect({
   }
 
   return (
-    <div className="wb-select" ref={wrapRef} onKeyDown={onPopKeyDown}>
+    <div className={`wb-select ${className ?? ''}`} style={style} ref={wrapRef} onKeyDown={onPopKeyDown}>
       <button
         type="button"
-        className={`wb-select-trigger ${open ? 'open' : ''} ${selected ? 'has-val' : ''}`}
+        ref={triggerRef}
+        className={`wb-select-trigger ${size === 'sm' ? 'sm' : ''} ${open ? 'open' : ''} ${selected ? 'has-val' : ''}`}
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         onKeyDown={onTriggerKeyDown}
@@ -155,15 +213,41 @@ export function WbSelect({
         aria-expanded={open}
         aria-label={ariaLabel}
       >
-        {selected && <span className="dot" />}
+        {prefixDot ? (
+          <span
+            className="pdot"
+            role="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              e.preventDefault()
+              onPrefixClick?.()
+            }}
+          >
+            {prefixDot}
+          </span>
+        ) : (
+          selected && <span className="dot" />
+        )}
         <span className={`txt ${selected ? '' : 'ph'}`} title={selected?.label}>
           {selected ? selected.label : placeholder}
         </span>
         <span className="chev">▾</span>
       </button>
 
-      {open && (
-        <div className="wb-select-pop" role="listbox" style={{ minWidth: popMinWidth }}>
+      {open && popPos &&
+        createPortal(
+          <div
+            ref={popRef}
+            className="wb-select-pop"
+            role="listbox"
+            style={{
+              position: 'fixed',
+              top: popPos.top,
+              left: popPos.left,
+              width: Math.max(popPos.width, popMinWidth),
+              minWidth: popMinWidth,
+            }}
+          >
           {searchable && (
             <div className="wb-select-search">
               <span aria-hidden="true" style={{ fontSize: 11, color: 'var(--wb-ink-3)' }}>🔍</span>
@@ -226,8 +310,9 @@ export function WbSelect({
               ✕ 清除选择
             </button>
           )}
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

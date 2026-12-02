@@ -4,6 +4,9 @@
  * 用法：node --no-warnings scripts/backup-db.mjs
  * 定时：pm2 按 ecosystem.config.cjs 的 cron 每天 03:17 触发
  *       （autorestart:false —— 跑完即退，pm2 不重启，到点再起一次）。
+ *       触发窗口守卫（2026-12-02）：只接受本地时间 03:07~03:27 的启动，窗口外直接跳过——
+ *       防 pm2 重启把 cron app 立即执行一次造成误备份（12-02 00:33 误跑事故的修复）；
+ *       手动补跑设环境变量 BACKUP_FORCE_RUN=1 跳过守卫（不与 03:17 自动触发冲突）。
  * 手动：ssh 上服务器后 `cd /var/www/dev-workbench-sync && node scripts/backup-db.mjs`
  *
  * 备份方式：VACUUM INTO —— 生成一份事务一致的全量快照（含 WAL 中已提交数据），
@@ -22,6 +25,21 @@ import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { loadServerEnv, loadConfig } from '../config.mjs'
+
+/** 触发窗口守卫：pm2 cron app 在进程重启时会被立刻执行一次，窗口外一律跳过（exit 0）。手动补跑设 BACKUP_FORCE_RUN=1。 */
+function assertTriggerWindow() {
+  if (process.env.BACKUP_FORCE_RUN === '1') return
+  const now = new Date()
+  const h = now.getHours()
+  const m = now.getMinutes()
+  if (h === 3 && m >= 7 && m <= 27) return
+  console.log(
+    `[backup] 触发窗口守卫：当前本地时间 ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}，` +
+      `不在 03:07~03:27 触发窗口内，跳过执行（pm2 重启误触发防护；手动补跑请设 BACKUP_FORCE_RUN=1）`,
+  )
+  process.exit(0)
+}
+assertTriggerWindow()
 
 const env = loadServerEnv()
 const cfg = loadConfig(env)
