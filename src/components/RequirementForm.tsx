@@ -7,6 +7,8 @@ import { defaultVisibleStatuses, visibleStatusOptions } from '../lib/statuses'
 import { defaultStatusForNewRequirement } from '../lib/rolePresets'
 import { Modal, ProjectPublishedChip } from './ui'
 import { Select } from './Select'
+import { WbSelect } from './WbSelect'
+import { codeSelectOptions } from '../lib/timesheetCodes'
 
 export type RequirementDraft = Omit<Requirement, 'id' | 'updatedAt'>
 
@@ -29,6 +31,7 @@ const emptyDraft = (status: RequirementStatus, branch: string): RequirementDraft
   testTime: null,
   publishTime: null,
   remark: '',
+  timesheetCode: '',
 })
 
 /** 需求类型下拉选项：工单/样式/bug/文案为无 PRD 类型，机器人不跟踪 PRD */
@@ -134,6 +137,7 @@ export function RequirementFormModal({
         testTime: initial.testTime,
         publishTime: initial.publishTime,
         remark: initial.remark,
+        timesheetCode: initial.timesheetCode ?? '',
       })
     } else if (prefill) {
       // 克隆模式：复制模板字段，时间清空、状态回落到当前视角默认、分支用今日新前缀
@@ -153,6 +157,7 @@ export function RequirementFormModal({
         testTime: null,
         publishTime: null,
         remark: prefill.remark ?? '',
+        timesheetCode: prefill.timesheetCode ?? '',
       })
     } else {
       // 新建模式
@@ -214,6 +219,7 @@ export function RequirementFormModal({
       branch: draft.branch.trim(),
       prdUrl: (draft.prdUrl ?? '').trim() || undefined,
       type: draft.type ?? 'normal',
+      timesheetCode: draft.timesheetCode?.trim() || undefined,
       remark: draft.remark.trim(),
     })
   }
@@ -295,7 +301,6 @@ export function RequirementFormModal({
                   onChange={(p) => p && addProjectRef(p)}
                   options={projectOptions}
                   placeholder="搜索并选择项目"
-                  searchable
                   clearable
                   onClear={() => setAddingProject(false)}
                 />
@@ -345,6 +350,24 @@ export function RequirementFormModal({
           />
           <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
             工单/样式/bug/文案为无 PRD 类型，机器人不跟踪其 PRD
+          </p>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
+            工时code
+            <span className="ml-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>（可选）</span>
+          </label>
+          <WbSelect
+            value={draft.timesheetCode ?? ''}
+            onChange={(v) => set('timesheetCode', v)}
+            options={codeSelectOptions()}
+            placeholder="未绑定（复制整行时留空待补）"
+            clearable
+            ariaLabel="工时code"
+          />
+          <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
+            产研工时表填报用；绑定后「复制整行」自动带出，项目类型随 code 自动确定
           </p>
         </div>
 

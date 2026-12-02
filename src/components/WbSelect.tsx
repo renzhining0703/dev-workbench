@@ -17,8 +17,6 @@ interface WbSelectProps {
   /** 传 '' 表示清除 */
   onChange: (value: string) => void
   placeholder?: string
-  /** 需求列表场景开：弹层顶部搜索框 */
-  searchable?: boolean
   /** 弹层底部出现「清除选择」项 */
   clearable?: boolean
   /** sm = 28px 紧凑档（表格内联场景） */
@@ -37,13 +35,22 @@ interface WbSelectProps {
   popMinWidth?: number
 }
 
-/** 全站唯一下拉组件：触发器 + 弹层（搜索/分组/键盘导航/清除），wb-* 设计语言 */
+/** 子序列模糊匹配：q 的字符按顺序出现在 label 中即命中（如「快福」命中「快手福利平台」） */
+function fuzzyMatch(label: string, q: string): boolean {
+  let i = 0
+  for (const ch of label) {
+    if (ch === q[i]) i++
+    if (i === q.length) return true
+  }
+  return false
+}
+
+/** 全站唯一下拉组件（combobox）：触发器即输入框，点开直接打字模糊过滤；弹层分组/键盘导航/清除 */
 export function WbSelect({
   value,
   options,
   onChange,
   placeholder = '请选择…',
-  searchable = false,
   clearable = false,
   size = 'md',
   prefixDot,
@@ -60,9 +67,9 @@ export function WbSelect({
   /** 弹层 fixed 定位坐标（portal 到 body，避免被表格/卡片的 overflow 裁剪） */
   const [popPos, setPopPos] = useState<{ top: number; left: number; width: number } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
 
   /** 按触发器视口位置计算弹层坐标（默认下方展开，渲染后空间不足再翻转到上方） */
   const placePop = () => {
@@ -73,12 +80,16 @@ export function WbSelect({
 
   const selected = options.find((o) => o.value === value)
 
-  // 搜索过滤：匹配主文案或弱化说明
+  // 模糊过滤：子串（label/desc/group）或 label 子序列命中
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return options
     return options.filter(
-      (o) => o.label.toLowerCase().includes(q) || (o.desc ?? '').toLowerCase().includes(q),
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        (o.desc ?? '').toLowerCase().includes(q) ||
+        (o.group ?? '').toLowerCase().includes(q) ||
+        fuzzyMatch(o.label.toLowerCase(), q),
     )
   }, [options, query])
 
@@ -141,13 +152,12 @@ export function WbSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, popPos])
 
-  // 打开时：聚焦搜索框、高亮当前选中项
+  // 打开时：清空过滤词（占位处回显当前选中文案）、高亮当前选中项、聚焦输入框
   useEffect(() => {
     if (!open) return
     setQuery('')
-    const idx = filtered.findIndex((o) => o.value === value)
-    setHl(idx)
-    if (searchable) searchRef.current?.focus()
+    setHl(filtered.findIndex((o) => o.value === value))
+    inputRef.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -164,10 +174,11 @@ export function WbSelect({
     setOpen(false)
   }
 
-  const onTriggerKeyDown = (e: React.KeyboardEvent) => {
+  // 输入框键盘导航：↑↓ 移高亮 / Enter 选中高亮项 / Esc 关闭（全局 Esc 监听兜底）
+  const onInputKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return
     if (!open) {
-      if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === ' ') {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
         e.preventDefault()
         setOpen(true)
       }
@@ -186,32 +197,17 @@ export function WbSelect({
     }
   }
 
-  const onPopKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setHl((h) => Math.min(h + 1, flat.length - 1))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setHl((h) => Math.max(h - 1, 0))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      const item = flat[hl]
-      if (item) pick(item.opt)
-    }
-  }
-
   return (
-    <div className={`wb-select ${className ?? ''}`} style={style} ref={wrapRef} onKeyDown={onPopKeyDown}>
-      <button
-        type="button"
+    <div className={`wb-select ${className ?? ''}`} style={style} ref={wrapRef}>
+      <div
         ref={triggerRef}
         className={`wb-select-trigger ${size === 'sm' ? 'sm' : ''} ${open ? 'open' : ''} ${selected ? 'has-val' : ''}`}
-        disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={onTriggerKeyDown}
+        onClick={() => {
+          if (!open) setOpen(true)
+          inputRef.current?.focus()
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={ariaLabel}
       >
         {prefixDot ? (
           <span
@@ -228,11 +224,23 @@ export function WbSelect({
         ) : (
           selected && <span className="dot" />
         )}
-        <span className={`txt ${selected ? '' : 'ph'}`} title={selected?.label}>
-          {selected ? selected.label : placeholder}
-        </span>
+        <input
+          ref={inputRef}
+          className={`txt ${selected && !open ? '' : 'ph'}`}
+          value={open ? query : selected?.label ?? ''}
+          placeholder={open ? selected?.label ?? placeholder : placeholder}
+          title={selected?.label}
+          disabled={disabled}
+          aria-label={ariaLabel}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setOpen(true)
+            setHl(0)
+          }}
+          onKeyDown={onInputKeyDown}
+        />
         <span className="chev">▾</span>
-      </button>
+      </div>
 
       {open && popPos &&
         createPortal(
@@ -248,25 +256,6 @@ export function WbSelect({
               minWidth: popMinWidth,
             }}
           >
-          {searchable && (
-            <div className="wb-select-search">
-              <span aria-hidden="true" style={{ fontSize: 11, color: 'var(--wb-ink-3)' }}>🔍</span>
-              <input
-                ref={searchRef}
-                value={query}
-                placeholder="搜索需求名或项目…"
-                onChange={(e) => {
-                  setQuery(e.target.value)
-                  setHl(0)
-                }}
-                onKeyDown={(e) => {
-                  // 搜索框内 ↑↓/Enter 走列表导航，避免触发触发器逻辑
-                  if (['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) onPopKeyDown(e)
-                }}
-                aria-label="搜索选项"
-              />
-            </div>
-          )}
           {flat.length === 0 ? (
             <div className="wb-select-empty">没有匹配的需求</div>
           ) : (

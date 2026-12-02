@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays } from './timesheet'
+import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays, resolveRowTimesheetCode, toInfoTsv, type TimesheetRow } from './timesheet'
+import { projectTypeOf, TIMESHEET_CODES } from './timesheetCodes'
 import type { Requirement, TodoItem } from '../types'
 
 /** 模拟「整月已过完」的历史月视角：区间/智能推导对全月生效 */
@@ -27,12 +28,13 @@ function mkReq(p: Partial<Requirement>): Requirement {
     projects: p.projects ?? [{ project: 'ks', publishModule: '' }],
     branch: '',
     status: p.status ?? 'developing',
-    createdAt: '2026-11-01T09:00:00',
+    createdAt: p.createdAt ?? '2026-11-01T09:00:00',
     devStartTime: p.devStartTime ?? null,
     devEndTime: p.devEndTime ?? null,
     testTime: null,
     publishTime: p.publishTime ?? null,
     remark: '',
+    timesheetCode: p.timesheetCode,
     updatedAt: '2026-11-01T09:00:00',
   }
 }
@@ -557,5 +559,75 @@ describe('每日提醒口径：isDayFilled / listRestDays', () => {
     const rest = listRestDays('2026-12-28', 14)
     expect(rest).toEqual(['2027-01-01', '2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10'])
     expect(rest).not.toContain('2026-12-31') // 周四工作日
+  })
+})
+
+describe('工时code 绑定与复制整行', () => {
+  const row = (label: string, p: { reqId?: string; project?: string; perDay?: Record<string, number> } = {}): TimesheetRow => ({
+    label,
+    reqId: p.reqId,
+    project: p.project,
+    perDay: p.perDay ?? { '2026-12-01': 8 },
+    total: 8,
+  })
+  const reqs = [
+    mkReq({ id: 'rA', name: '需求A', timesheetCode: 'C2025-X-173快手福利平台' }),
+    mkReq({ id: 'rB', name: '需求B' }), // 未绑定
+  ]
+  it('resolveRowTimesheetCode：需求绑定 > 空串（项目级默认已按用户要求移除）', () => {
+    expect(resolveRowTimesheetCode(row('需求A', { reqId: 'rA', project: 'ks' }), reqs)).toBe('C2025-X-173快手福利平台')
+    expect(resolveRowTimesheetCode(row('需求B', { reqId: 'rB', project: 'ks' }), reqs)).toBe('')
+  })
+
+  it('休假行固定 code=休假，无视需求绑定', () => {
+    expect(resolveRowTimesheetCode(row('休假'), reqs)).toBe('休假')
+  })
+
+  it('toInfoTsv：5 列 = 事项/code/项目类型/空工作类型/空姓名（不含日格与 F 汇总列）', () => {
+    const tsv = toInfoTsv(
+      [row('需求A', { reqId: 'rA' }), row('休假', { perDay: { '2026-12-05': 8 } })],
+      (r) => resolveRowTimesheetCode(r, reqs),
+    )
+    const lines = tsv.split('\n')
+    expect(lines).toHaveLength(2)
+    // 工作类型/姓名列留空占位（单选字段贴文本成纯标签还得手改，索性留空对齐列位）
+    expect(lines[0].split('\t')).toEqual(['需求A', 'C2025-X-173快手福利平台', '福利项目', '', ''])
+    // 休假行项目类型固定「休假」（表内口径）
+    expect(lines[1].split('\t')).toEqual(['休假', '休假', '休假', '', ''])
+  })
+
+  it('字典：项目类型由 code 查表确定', () => {
+    expect(projectTypeOf('I2022-D-B01核心系统项目')).toBe('公共工时')
+    expect(projectTypeOf('休假')).toBe('公共项目') // 字典口径；信息列里休假行单独固定「休假」
+    expect(projectTypeOf('不存在的code')).toBeUndefined()
+    // 字典完整性：44 条，code 全串唯一
+    const codes = TIMESHEET_CODES.map((d) => d.code)
+    expect(codes).toHaveLength(44)
+    expect(new Set(codes).size).toBe(44)
+  })
+})
+
+describe('需求创建日之前的推导隔离', () => {
+  it('12-01 创建的需求不参与 11 月的区间/智能推导（用户实测：三方券码展码修复被推到 11-27/30）', () => {
+    const late = mkReq({
+      id: 'rLate',
+      name: '三方券码展码修复',
+      createdAt: '2026-12-01T00:00:00',
+      devStartTime: '2026-11-20T00:00:00',
+      devEndTime: '2026-12-10T00:00:00',
+    })
+    const { days } = buildMonthTimesheet([], [late], 2026, 11, EMPTY_OVERRIDES, TS_TODAY)
+    const d27 = days.find((d) => d.date === '2026-11-27')!
+    const d30 = days.find((d) => d.date === '2026-11-30')!
+    expect(d27.entries).toHaveLength(0)
+    expect(d30.entries).toHaveLength(0)
+    expect(d27.smart).toBeFalsy()
+  })
+
+  it('创建日之后（需求存续期内）推导不受影响', () => {
+    const early = mkReq({ id: 'rE', name: '早期需求', devStartTime: '2026-11-20T00:00:00', devEndTime: '2026-12-10T00:00:00' })
+    const { days } = buildMonthTimesheet([], [early], 2026, 11, EMPTY_OVERRIDES, TS_TODAY)
+    const d27 = days.find((d) => d.date === '2026-11-27')!
+    expect(d27.entries[0]).toMatchObject({ label: '早期需求' })
   })
 })

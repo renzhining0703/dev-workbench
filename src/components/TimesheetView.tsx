@@ -12,7 +12,6 @@ import {
 import type { Requirement, TodoItem } from '../types'
 import {
   buildMonthTimesheet,
-  exportDates,
   loadOverrides,
   loadAutoDerives,
   saveAutoDerive,
@@ -22,6 +21,8 @@ import {
   scaleManualEntries,
   splitHours,
   toHoursGrid,
+  toInfoTsv,
+  resolveRowTimesheetCode,
   toCsv,
   isDayFilled,
   listRestDays,
@@ -31,8 +32,10 @@ import {
 } from '../lib/timesheet'
 import { fetchReminderEnabled, setReminderEnabled, reportTimesheetStatus } from '../lib/timesheetRemind'
 import { useAuth } from '../store/AuthContext'
+import { useStore } from '../store/StoreContext'
 import { linkableRequirements } from '../lib/todos'
 import { WbSelect, type WbSelectOption } from './WbSelect'
+import { codeSelectOptions } from '../lib/timesheetCodes'
 
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 const SOURCE_META: Record<string, { label: string; color: string }> = {
@@ -60,11 +63,13 @@ interface TimesheetViewProps {
 /** 月度工时月报 Tab：月历总览 + 汇总表 + 手动微调（仅本地）+ 导出 */
 export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   const { session, notify } = useAuth()
+  const { updateRequirement } = useStore()
   const token = session?.token ?? null
   const now = new Date()
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 })
   const [selected, setSelected] = useState(() => format(now, 'yyyy-MM-dd'))
   const [copied, setCopied] = useState(false)
+  const [copiedFull, setCopiedFull] = useState(false)
   // 每日提醒开关（存服务端，按账号；null = 尚未拿到）
   const [remindEnabled, setRemindEnabled] = useState<boolean | null>(null)
   const monthKey = `${cursor.year}-${String(cursor.month).padStart(2, '0')}`
@@ -84,9 +89,10 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
     [todos, requirements, cursor, overrides, autoDerive],
   )
 
-  const exportCols = useMemo(() => exportDates(sheet.days), [sheet.days])
   // 全月每一天（含周末节假日空列），纯工时区粘贴时与工时表日期列一一对齐
   const allMonthDates = useMemo(() => monthDayList(cursor.year, cursor.month).map((d) => d.date), [cursor])
+  // 汇总表/CSV 日期列：全月每一天，与复制网格、产研工时表日期区完全对齐（此前只显示有数据的工作日，11/1 周日被滤掉）
+  const exportCols = allMonthDates
   const workdayCount = sheet.days.filter((d) => d.dayType === 'workday' || d.dayType === 'makeup').length
   const missedCount = sheet.emptyWorkdays.length
 
@@ -249,6 +255,25 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
       /* 剪贴板不可用：静默，用户可改用 CSV 下载 */
+    }
+  }
+
+  /** 汇总表内联改绑工时code：直接写回需求（清除 = 解绑），同步走需求 LWW */
+  const setReqTimesheetCode = (reqId: string, code: string) => {
+    const req = requirements.find((x) => x.id === reqId)
+    if (!req) return
+    updateRequirement({ ...req, timesheetCode: code || undefined })
+  }
+
+  // 复制信息列：事项+code+项目类型+工作类型（姓名空占位），粘到工时表 A 列起；
+  // 日格另用「复制工时」粘 G 列起——两段粘贴避开 F 汇总公式列
+  const copyInfoTsv = async () => {
+    try {
+      await navigator.clipboard.writeText(toInfoTsv(sheet.rows, (r) => resolveRowTimesheetCode(r, requirements)))
+      setCopiedFull(true)
+      window.setTimeout(() => setCopiedFull(false), 2000)
+    } catch {
+      /* 剪贴板不可用：静默 */
     }
   }
 
@@ -495,7 +520,6 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                 options={reqOptions}
                 onChange={(v) => setAttribution(selected, v)}
                 placeholder="自动推导"
-                searchable
                 clearable
                 ariaLabel="手动指定归属需求"
               />
@@ -536,7 +560,6 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                             }
                           }}
                           placeholder="自定义事项…"
-                          searchable
                           clearable
                           ariaLabel="条目关联需求"
                         />
@@ -648,7 +671,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             这天没有工时记录。可在上方「归属需求」手动指定补记，或去待办 Tab 补记并勾选完成，或标记休假。
           </p>
         )}
-        <p className="wb-ts-note">💡 休假、归属与时数微调仅保存在本机浏览器，不同步到服务器；智能推导提示只在页面显示，复制和导出的内容不含提示</p>
+        {/* <p className="wb-ts-note">💡 休假、归属与时数微调仅保存在本机浏览器，不同步到服务器；智能推导提示只在页面显示，复制和导出的内容不含提示</p> */}
       </div>
 
       {/* 汇总表 */}
@@ -659,7 +682,15 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             <button
               className="wb-btn-ghost"
               style={{ padding: '4px 10px', fontSize: 12 }}
-              title="复制 TSV 工时网格，可直接粘贴到 Excel/表格的日期列"
+              title="复制信息列（事项/code/项目类型/工作类型，姓名留空），粘贴到产研工时表 A 列起；日格再用「复制工时」贴 G 列起，避开 F 汇总公式列"
+              onClick={copyInfoTsv}
+            >
+              {copiedFull ? '✅ 已复制' : '复制信息列'}
+            </button>
+            <button
+              className="wb-btn-ghost"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              title="复制纯日格 TSV，粘贴到已建好的产研工时表日期区（G 列起）"
               onClick={copyTsv}
             >
               {copied ? '✅ 已复制' : '复制工时'}
@@ -672,11 +703,16 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
         {sheet.rows.length === 0 ? (
           <p className="wb-todo-empty">本月还没有可汇总的工时数据</p>
         ) : (
-          <div className="wb-ts-table-wrap">
+          <>
+            <p className="mb-2 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
+              粘贴姿势：先「复制信息列」贴到工时表 <b>A 列</b> 起，再「复制工时」贴到日期区 <b>G 列</b> 起——两段粘贴都不触碰 F 汇总公式列
+            </p>
+            <div className="wb-ts-table-wrap">
             <table className="wb-ts-table">
               <thead>
                 <tr>
                   <th>事项</th>
+                  <th style={{ minWidth: 90 }}>工时code</th>
                   {exportCols.map((d) => (
                     <th key={d} className={d === todayStr ? 'today-col' : ''}>{d.slice(8)}</th>
                   ))}
@@ -684,28 +720,52 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                 </tr>
               </thead>
               <tbody>
-                {sheet.rows.map((r) => (
-                  <tr key={r.label}>
-                    <td className="lbl-cell">
-                      {r.label}
-                      {r.project && <span className="proj-sub">{r.project}</span>}
-                    </td>
-                    {exportCols.map((d) => (
-                      <td
-                        key={d}
-                        className={[
-                          r.perDay[d] ? heatCls(r.perDay[d]) : '',
-                          d === todayStr ? 'today-col' : '',
-                        ].join(' ').trim() || undefined}
-                      >
-                        {r.perDay[d] || ''}
+                {sheet.rows.map((r) => {
+                  const code = resolveRowTimesheetCode(r, requirements)
+                  return (
+                    <tr key={r.label}>
+                      <td className="lbl-cell">
+                        {r.label}
+                        {r.project && <span className="proj-sub">{r.project}</span>}
                       </td>
-                    ))}
-                    <td className="total-cell">{r.total}</td>
-                  </tr>
-                ))}
+                      <td className="code-cell" onClick={(e) => e.stopPropagation()}>
+                        {r.label === '休假' ? (
+                          <span title="休假行固定 code">休假</span>
+                        ) : r.reqId ? (
+                          <WbSelect
+                            size="sm"
+                            value={code}
+                            onChange={(v) => setReqTimesheetCode(r.reqId!, v)}
+                            options={codeSelectOptions()}
+                            placeholder="⚠ 未绑定"
+                            clearable
+                            ariaLabel={`${r.label} 的工时code`}
+                            popMinWidth={300}
+                          />
+                        ) : (
+                          <span className="missing" title="未关联需求：先用待办的「关联需求」或工时页归属指定，再绑 code">
+                            ⚠ 未关联
+                          </span>
+                        )}
+                      </td>
+                      {exportCols.map((d) => (
+                        <td
+                          key={d}
+                          className={[
+                            r.perDay[d] ? heatCls(r.perDay[d]) : '',
+                            d === todayStr ? 'today-col' : '',
+                          ].join(' ').trim() || undefined}
+                        >
+                          {r.perDay[d] || ''}
+                        </td>
+                      ))}
+                      <td className="total-cell">{r.total}</td>
+                    </tr>
+                  )
+                })}
                 <tr className="sum-row">
                   <td className="lbl-cell">合计</td>
+                  <td />
                   {/* 合计行是「账目」保持素底不取档；今天列保留微绿 */}
                   {exportCols.map((d) => (
                     <td key={d} className={d === todayStr ? 'today-col' : undefined}>
@@ -717,6 +777,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>

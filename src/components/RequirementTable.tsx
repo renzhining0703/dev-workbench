@@ -724,7 +724,6 @@ export function RequirementTable({
           <WbSelect
             className="w-full sm:w-40"
             placeholder="全部项目"
-            searchable
             clearable
             ariaLabel="按项目筛选"
             value={projectFilter === 'all' ? '' : projectFilter}

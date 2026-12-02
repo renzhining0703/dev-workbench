@@ -80,6 +80,11 @@ export interface Requirement {
   source?: 'bot'
   /** 需求类型：缺省/normal = 常规需求；工单/样式/bug/文案为无 PRD 类型，机器人不跟踪 PRD */
   type?: RequirementType
+  /**
+   * 工时code（产研工时表填报用）：绑定后工时页「复制整行」自动带出 code/项目类型/工作类型。
+   * 缺省 = 未绑定，回落到所属项目的默认 code（Project.timesheetCode），再无则留空待手填。
+   */
+  timesheetCode?: string
 }
 
 /** 需求类型：normal 常规（缺省）/ ticket 线上工单 / style 样式优化 / bug bug修复 / copy 文案调整 */

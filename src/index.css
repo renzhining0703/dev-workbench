@@ -1077,8 +1077,6 @@ html.dark .wb-eyebrow { color: var(--wb-accent); }
 .wb-select-trigger.open { border-color: var(--wb-brand-500); }
 .wb-select-trigger.has-val { border-color: rgba(53,131,106,.45); }
 .wb-select-trigger .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--wb-brand-500); flex-shrink: 0; }
-.wb-select-trigger .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-select-trigger .txt.ph { color: var(--wb-ink-3); }
 .wb-select-trigger .chev { font-size: 9px; color: var(--wb-ink-3); flex-shrink: 0; transition: transform .15s; }
 .wb-select-trigger.open .chev { transform: rotate(180deg); color: var(--wb-brand-400); }
 /* sm 档（表格内联状态列等）：28px 高、字号降一档 */
@@ -1095,16 +1093,13 @@ html.dark .wb-eyebrow { color: var(--wb-accent); }
   border-radius: 12px; box-shadow: var(--wb-shadow-lg); padding: 4px;
   animation: fadeUp .16s ease;
 }
-.wb-select-search {
-  margin: 2px 2px 6px; height: 30px; border: 1px solid var(--wb-line-2); border-radius: 8px;
-  display: flex; align-items: center; gap: 6px; padding: 0 8px;
-  background: var(--wb-surface);
-}
-.wb-select-search input {
+/* 触发器即输入框（combobox）：点开直接打字模糊过滤，无弹层内搜索框 */
+.wb-select-trigger .txt {
   flex: 1; min-width: 0; border: none; outline: none; background: transparent;
-  color: var(--wb-ink); font-size: 12px;
+  color: var(--wb-ink); font-size: inherit; padding: 0; height: 100%;
 }
-.wb-select-search input::placeholder { color: var(--wb-ink-3); }
+.wb-select-trigger .txt.ph { color: var(--wb-ink-3); }
+.wb-select-trigger .txt::placeholder { color: var(--wb-ink-3); }
 .wb-select-group { padding: 6px 10px 3px; font-size: 10px; letter-spacing: .08em; color: var(--wb-ink-3); }
 .wb-select-item {
   display: flex; align-items: center; gap: 8px;
@@ -2097,6 +2092,10 @@ html.dark .num-accent { color: var(--wb-accent); }
 }
 .wb-ts-table tbody tr:last-child td { border-bottom: none; }
 .wb-ts-table .lbl-cell { text-align: left; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+/* 工时code列：内联 WbSelect 直选；未关联提示 warn 色 */
+.wb-ts-table .code-cell { text-align: left; max-width: 150px; min-width: 120px; }
+.wb-ts-table .code-cell .wb-select-trigger { font-size: 10.5px; height: 26px; border-radius: 7px; }
+.wb-ts-table .code-cell .missing { color: var(--wb-warn); cursor: help; font-size: 10.5px; }
 .wb-ts-table .lbl-cell .proj-sub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--wb-ink-3); }
 .wb-ts-table .proj-cell { font-size: 11px; color: var(--wb-ink-3); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 /* 数据格热力填充：alpha tint 专用色阶（大色块降饱和，月历/待办小格子的 heat 不动），数字恒为墨色 */

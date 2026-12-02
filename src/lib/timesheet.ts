@@ -18,6 +18,7 @@
 import { format, parseISO } from 'date-fns'
 import type { Requirement, TodoItem } from '../types'
 import { holidayDataOf } from './holidays'
+import { projectTypeOf, VACATION_CODE } from './timesheetCodes'
 
 export type DayType = 'workday' | 'weekend' | 'holiday' | 'makeup'
 
@@ -306,8 +307,9 @@ export function buildMonthTimesheet(
           // 区间回退：只回算今天以前的日期（今天只认实际待办，未来日不推导），
           // 且当天有未关联待办，或压根没有已关联待办覆盖时才走推导
           if (date < todayStr && (unlinkedDays.has(date) || targets.size === 0)) {
-            // 上线日之后的已上线需求不参与候选
-            const hitable = devRanges.filter((x) => !isLaunchedBefore(x.req.id, date))
+            // 候选资格：上线日之后不参与；需求创建日之前也不参与（如 12-01 建的需求不能推到 11 月）
+            const existed = (r: Requirement) => (r.createdAt ?? '').slice(0, 10) <= date
+            const hitable = devRanges.filter((x) => !isLaunchedBefore(x.req.id, date) && existed(x.req))
             const hits = hitable.filter((x) => x.start <= date && date <= x.end)
             if (hits.length > 0) {
               for (const h of hits) {
@@ -316,8 +318,8 @@ export function buildMonthTimesheet(
               }
             } else {
               // 区间对不上 → 智能选最近需求兜底（无待办日同样适用，标 smart，UI 提示可手动改）；
-              // 候选为空说明当天所有需求均已上线 → 留空进空白清单提醒补记，不硬猜
-              const activeReqs = reqList.filter((r) => !isLaunchedBefore(r.id, date))
+              // 候选为空说明当天需求均已上线或尚未创建 → 留空进空白清单提醒补记，不硬猜
+              const activeReqs = reqList.filter((r) => !isLaunchedBefore(r.id, date) && existed(r))
               const picked = pickSmartReq(hitable, activeReqs, date)
               if (picked) {
                 if (!targets.has(picked.name))
@@ -407,6 +409,34 @@ export function toTsv(rows: TimesheetRow[], dates: string[]): string {
 /** CSV（UTF-8 BOM 由调用方加，Excel 直接打开不乱码） */
 export function toCsv(rows: TimesheetRow[], dates: string[]): string {
   return toTsv(rows, dates).replace(/\t/g, ',')
+}
+
+/**
+ * 解析汇总行的工时code：休假行固定「休假」；有绑定的需求取 Requirement.timesheetCode，
+ * 未绑定返回空串（汇总表标黄提示到需求表单补绑一次）。
+ */
+export function resolveRowTimesheetCode(row: TimesheetRow, requirements: Requirement[]): string {
+  if (row.label === '休假') return VACATION_CODE
+  const req = row.reqId ? requirements.find((r) => r.id === row.reqId) : undefined
+  return req?.timesheetCode ?? ''
+}
+
+/**
+ * 信息列 TSV（粘贴进产研工时表，从 A 列起选首格整块贴）：
+ * 事项 ⇥ 工时code ⇥ 项目类型 ⇥ 空工作类型占位 ⇥ 空姓名占位，共 5 列。
+ * 不含日格（用「复制工时」另贴 G 列起），也不含 F 汇总列——该列是表格公式，粘贴空值也会被清掉。
+ * 项目类型由 code 查字典表确定；休假行项目类型固定「休假」（表内口径，非字典的公共项目）；
+ * 工作类型列留空——智能表格单选字段贴文本成纯标签还得手改，索性留空对齐列位。
+ */
+export function toInfoTsv(rows: TimesheetRow[], resolveCode: (row: TimesheetRow) => string): string {
+  const lines: string[] = []
+  for (const r of rows) {
+    const isRest = r.label === '休假'
+    const code = resolveCode(r)
+    const cells = [r.label, code, isRest ? '休假' : projectTypeOf(code) ?? '', '', '']
+    lines.push(cells.join('\t'))
+  }
+  return lines.join('\n')
 }
 
 /**
