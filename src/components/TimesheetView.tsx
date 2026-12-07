@@ -23,12 +23,14 @@ import {
   toHoursGrid,
   toInfoTsv,
   resolveRowTimesheetCode,
+  findRowRequirement,
   toCsv,
   isDayFilled,
   listRestDays,
   dayTypeOf,
   type ManualEntry,
   type TimesheetOverrides,
+  type TimesheetRow,
 } from '../lib/timesheet'
 import { fetchReminderEnabled, setReminderEnabled, reportTimesheetStatus } from '../lib/timesheetRemind'
 import { useAuth } from '../store/AuthContext'
@@ -36,6 +38,7 @@ import { useStore } from '../store/StoreContext'
 import { linkableRequirements } from '../lib/todos'
 import { WbSelect, type WbSelectOption } from './WbSelect'
 import { codeSelectOptions } from '../lib/timesheetCodes'
+import { CodeManagerModal } from './CodeManagerModal'
 
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 const SOURCE_META: Record<string, { label: string; color: string }> = {
@@ -63,13 +66,14 @@ interface TimesheetViewProps {
 /** 月度工时月报 Tab：月历总览 + 汇总表 + 手动微调（仅本地）+ 导出 */
 export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   const { session, notify } = useAuth()
-  const { updateRequirement } = useStore()
+  const { updateRequirement, userCodes } = useStore()
   const token = session?.token ?? null
   const now = new Date()
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 })
   const [selected, setSelected] = useState(() => format(now, 'yyyy-MM-dd'))
   const [copied, setCopied] = useState(false)
   const [copiedFull, setCopiedFull] = useState(false)
+  const [codeMgrOpen, setCodeMgrOpen] = useState(false)
   // 每日提醒开关（存服务端，按账号；null = 尚未拿到）
   const [remindEnabled, setRemindEnabled] = useState<boolean | null>(null)
   const monthKey = `${cursor.year}-${String(cursor.month).padStart(2, '0')}`
@@ -237,9 +241,11 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
     setManualEntries(date, list)
   }
 
-  /** 删除某天第 idx 条手动条目 */
+  /** 删除某天第 idx 条手动条目：剩余条目按当日额度等比补足（半休 4h / 正常 8h），保留用户自定义比例 */
   const removeManualEntry = (date: string, idx: number) => {
-    setManualEntries(date, (overrides.manualEntries?.[date] ?? []).filter((_, i) => i !== idx))
+    const rest = (overrides.manualEntries?.[date] ?? []).filter((_, i) => i !== idx)
+    const cap = overrides.vacationHalf[date] ? 4 : 8
+    setManualEntries(date, scaleManualEntries(rest, cap))
   }
 
   /** 切换当前月的自动推导开关（关 = 该月手动模式；其他月不受影响） */
@@ -265,11 +271,26 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
     updateRequirement({ ...req, timesheetCode: code || undefined })
   }
 
+  /** 汇总行选 code：能匹配到需求写需求（跨月复用），纯手工行存当月行级覆盖（overrides.rowCodes） */
+  const setRowTimesheetCode = (row: TimesheetRow, code: string) => {
+    const req = findRowRequirement(row, requirements)
+    if (req) {
+      setReqTimesheetCode(req.id, code)
+      return
+    }
+    const rowCodes = { ...(overrides.rowCodes ?? {}) }
+    if (code) rowCodes[row.label] = code
+    else delete rowCodes[row.label]
+    updateOverrides({ ...overrides, rowCodes })
+  }
+
   // 复制信息列：事项+code+项目类型+工作类型（姓名空占位），粘到工时表 A 列起；
   // 日格另用「复制工时」粘 G 列起——两段粘贴避开 F 汇总公式列
   const copyInfoTsv = async () => {
     try {
-      await navigator.clipboard.writeText(toInfoTsv(sheet.rows, (r) => resolveRowTimesheetCode(r, requirements)))
+      await navigator.clipboard.writeText(
+        toInfoTsv(sheet.rows, (r) => resolveRowTimesheetCode(r, requirements, overrides.rowCodes), userCodes),
+      )
       setCopiedFull(true)
       window.setTimeout(() => setCopiedFull(false), 2000)
     } catch {
@@ -308,15 +329,24 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   // 手动模式下明细区只补展示休假条目（工作条目已在上方编辑器中）
   const restEntries = selectedSheet?.entries.filter((e) => e.source === 'rest') ?? []
 
-  // 可关联需求 → WbSelect 选项（按项目分组，desc 显示项目名）
-  const reqOptions: WbSelectOption[] = useMemo(
-    () =>
-      linkableRequirements(requirements).map((r) => {
-        const proj = r.projects?.[0]?.project
-        return { value: r.id, label: r.name, desc: proj, group: proj }
-      }),
-    [requirements],
-  )
+  // 可关联需求 → WbSelect 选项（按项目分组，desc 显示项目名）。
+  // 已上线需求会被 linkableRequirements 过滤，但当天条目已关联的需求必须保留在选项中，
+  // 否则下拉回退显示 placeholder（如「自定义事项…」），看起来像关联丢失
+  const reqOptions: WbSelectOption[] = useMemo(() => {
+    const linkable = linkableRequirements(requirements)
+    const usedIds = new Set(
+      (overrides.manualEntries?.[selected] ?? [])
+        .map((m) => m.reqId)
+        .filter((id): id is string => !!id),
+    )
+    const referenced = requirements.filter(
+      (r) => usedIds.has(r.id) && !linkable.some((l) => l.id === r.id),
+    )
+    return [...linkable, ...referenced].map((r) => {
+      const proj = r.projects?.[0]?.project
+      return { value: r.id, label: r.name, desc: proj, group: proj }
+    })
+  }, [requirements, overrides.manualEntries, selected])
   // 条目区今日合计（手动条目求和；满额度绿、不足 warn）
   const manualSum =
     (overrides.manualEntries?.[selected] ?? []).reduce((s, m) => s + m.hours, 0) || 0
@@ -698,6 +728,14 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             <button className="wb-btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={downloadCsv}>
               下载 CSV
             </button>
+            <button
+              className="wb-btn-ghost"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              title="新增/删除自定义工时code（随账号跨设备同步）"
+              onClick={() => setCodeMgrOpen(true)}
+            >
+              管理 code
+            </button>
           </div>
         </div>
         {sheet.rows.length === 0 ? (
@@ -721,7 +759,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               </thead>
               <tbody>
                 {sheet.rows.map((r) => {
-                  const code = resolveRowTimesheetCode(r, requirements)
+                  const code = resolveRowTimesheetCode(r, requirements, overrides.rowCodes)
                   return (
                     <tr key={r.label}>
                       <td className="lbl-cell">
@@ -731,21 +769,17 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                       <td className="code-cell" onClick={(e) => e.stopPropagation()}>
                         {r.label === '休假' ? (
                           <span title="休假行固定 code">休假</span>
-                        ) : r.reqId ? (
+                        ) : (
                           <WbSelect
                             size="sm"
                             value={code}
-                            onChange={(v) => setReqTimesheetCode(r.reqId!, v)}
-                            options={codeSelectOptions()}
+                            onChange={(v) => setRowTimesheetCode(r, v)}
+                            options={codeSelectOptions(userCodes)}
                             placeholder="⚠ 未绑定"
                             clearable
                             ariaLabel={`${r.label} 的工时code`}
                             popMinWidth={300}
                           />
-                        ) : (
-                          <span className="missing" title="未关联需求：先用待办的「关联需求」或工时页归属指定，再绑 code">
-                            ⚠ 未关联
-                          </span>
                         )}
                       </td>
                       {exportCols.map((d) => (
@@ -780,6 +814,9 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
           </>
         )}
       </div>
+
+      {/* 自定义工时code 管理（汇总卡「管理 code」按钮打开） */}
+      <CodeManagerModal open={codeMgrOpen} onClose={() => setCodeMgrOpen(false)} />
     </div>
   )
 }

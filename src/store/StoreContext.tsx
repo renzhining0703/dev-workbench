@@ -9,7 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import type { PasswordEntry, Project, Requirement, RequirementStatus, TodoItem, TodoPriority } from '../types'
+import type { TimesheetCodeDef } from '../lib/timesheetCodes'
 import { normalizeRequirement } from '../lib/projects'
+import { loadUserCodes, mergeUserCodes, saveUserCodes, type UserCodes } from '../lib/userCodes'
 import {
   loadPasswords,
   loadProjects,
@@ -111,6 +113,10 @@ interface Store {
   applyRolePreset: (id: 'dev' | 'pm') => void
   /** 直接设置视角标记（用于选中「自定义」：保留当前配置，仅解除预设绑定） */
   setUiRole: (role: UiRole) => void
+  /** 用户自定义工时code（页面维护，随账号同步；与内置字典合并展示） */
+  userCodes: TimesheetCodeDef[]
+  /** 全量写入自定义工时code（管理弹窗增删后调用） */
+  setUserCodes: (codes: TimesheetCodeDef[]) => void
   addRequirement: (draft: Omit<Requirement, 'id' | 'updatedAt'>) => { ok: boolean; error?: string }
   updateRequirement: (draft: Requirement) => { ok: boolean; error?: string }
   removeRequirement: (id: string) => { ok: boolean; error?: string }
@@ -206,6 +212,8 @@ export function StoreProvider({
   const [uiRole, setUiRoleState] = useState<UiRole>(() => loadUiRole())
   /** 偏好时间戳（跨设备 LWW 判定；纪元值 = 本地无变更，远端任意有效偏好胜出） */
   const [uiPrefsTs, setUiPrefsTsState] = useState<string>(() => loadUiPrefsTs())
+  /** 用户自定义工时code（页面维护，settings.timesheetCodes 通道跨设备同步，ts LWW） */
+  const [userCodes, setUserCodesState] = useState<UserCodes>(() => loadUserCodes())
 
   const trigger = pushTrigger ?? noopPush
   const triggerRef = useRef(trigger)
@@ -686,6 +694,17 @@ export function StoreProvider({
   }, [])
 
   /**
+   * 页面维护的自定义工时code 全量写入（管理弹窗增删后调用）。
+   * 打时间戳 + 落盘 + 触发推送（settings.timesheetCodes 通道，跨设备 ts LWW）。
+   */
+  const setUserCodes = useCallback((codes: TimesheetCodeDef[]) => {
+    const uc: UserCodes = { updatedAt: nowISO(), codes }
+    saveUserCodes(uc)
+    setUserCodesState(uc)
+    triggerRef.current()
+  }, [])
+
+  /**
    * 用服务端合并结果覆盖本地（由 sync 层调用）
    * 改用 LWW merge（不再 wholesale replace）：
    *   - 本地独有的记录保留
@@ -699,7 +718,7 @@ export function StoreProvider({
       todos: TodoItem[]
       projects: Project[]
       passwords?: PasswordEntry[]
-      settings?: { autoArchiveMonths?: number; uiPrefs?: unknown }
+      settings?: { autoArchiveMonths?: number; uiPrefs?: unknown; timesheetCodes?: unknown }
     }) => {
       // 云端数据统一规范化（旧快照可能缺 projects 字段），合并后清理超期墓碑
       const mergedReqs = gcTombstones(mergeByUpdatedAt(
@@ -732,8 +751,14 @@ export function StoreProvider({
       if (remotePrefs && isTsAfter(remotePrefs.updatedAt, uiPrefsTs)) {
         applyRemoteUiPrefs(remotePrefs)
       }
+      // 自定义工时code：同样 ts LWW（远端较新才覆盖本地）
+      const remoteCodes = mergeUserCodes(snap.settings?.timesheetCodes)
+      if (remoteCodes && isTsAfter(remoteCodes.updatedAt, userCodes.updatedAt)) {
+        saveUserCodes(remoteCodes)
+        setUserCodesState(remoteCodes)
+      }
     },
-    [requirements, todos, projects, passwords, uiPrefsTs, applyRemoteUiPrefs],
+    [requirements, todos, projects, passwords, uiPrefsTs, userCodes, applyRemoteUiPrefs],
   )
 
   /**
@@ -790,9 +815,11 @@ export function StoreProvider({
           visibleStatuses,
           fieldOrder,
         },
+        // 自定义工时code：服务端 mergeSettings 对未知键透传保留，零协议升级
+        timesheetCodes: userCodes,
       },
     }),
-    [requirements, todos, projects, passwords, archiveMonths, uiPrefsTs, uiRole, visibleFields, visibleStatuses, fieldOrder],
+    [requirements, todos, projects, passwords, archiveMonths, uiPrefsTs, uiRole, visibleFields, visibleStatuses, fieldOrder, userCodes],
   )
 
   const value = useMemo(
@@ -814,6 +841,8 @@ export function StoreProvider({
       uiRole,
       applyRolePreset,
       setUiRole,
+      userCodes: userCodes.codes,
+      setUserCodes,
       addRequirement,
       updateRequirement,
       removeRequirement,
@@ -837,7 +866,7 @@ export function StoreProvider({
       requirements, todos, projects, passwords, archiveMonths, getSyncData,
       visibleFields, setVisibleField, visibleStatuses, setVisibleStatus,
       fieldOrder, setFieldOrder, resetFieldOrder,
-      uiRole, applyRolePreset, setUiRole, uiPrefsTs,
+      uiRole, applyRolePreset, setUiRole, uiPrefsTs, userCodes, setUserCodes,
       addRequirement, updateRequirement, removeRequirement, restoreRequirement, importRequirements,
       addTodo, upsertPassword, removePassword, toggleTodo, updateTodo, removeTodo,
       addProject, updateProject, removeProject,

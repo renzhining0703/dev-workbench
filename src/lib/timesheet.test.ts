@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays, resolveRowTimesheetCode, toInfoTsv, type TimesheetRow } from './timesheet'
+import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays, resolveRowTimesheetCode, findRowRequirement, toInfoTsv, type TimesheetRow } from './timesheet'
 import { projectTypeOf, TIMESHEET_CODES } from './timesheetCodes'
 import type { Requirement, TodoItem } from '../types'
 
@@ -579,6 +579,25 @@ describe('工时code 绑定与复制整行', () => {
     expect(resolveRowTimesheetCode(row('需求B', { reqId: 'rB', project: 'ks' }), reqs)).toBe('')
   })
 
+  it('未关联行按行名精确匹配回退：手输名称条目也能带出/绑定 code（用户实测「快手-27年优化项」不可点）', () => {
+    // 无 reqId 的自由文本条目，行名与需求名精确相同 → 匹配到需求
+    expect(findRowRequirement(row('需求A'), reqs)?.id).toBe('rA')
+    expect(resolveRowTimesheetCode(row('需求A'), reqs)).toBe('C2025-X-173快手福利平台')
+    // reqId 优先于名字回退
+    expect(findRowRequirement(row('需求A', { reqId: 'rB' }), reqs)?.id).toBe('rB')
+  })
+
+  it('行级 code 覆盖（overrides.rowCodes）：无需求手工行也能选 code（2026-12-03 用户要求放开，不强依赖需求体系）', () => {
+    // 行名匹配不到需求 → 落行级覆盖
+    expect(resolveRowTimesheetCode(row('环境排查'), reqs, { '环境排查': 'I2022-D-B01核心系统项目' })).toBe('I2022-D-B01核心系统项目')
+    // 无覆盖 → 空串（UI 显示 ⚠ 未绑定 占位，仍可点选）
+    expect(resolveRowTimesheetCode(row('环境排查'), reqs)).toBe('')
+    // 需求绑定优先于行级覆盖
+    expect(resolveRowTimesheetCode(row('需求A'), reqs, { '需求A': 'I2022-D-B01核心系统项目' })).toBe('C2025-X-173快手福利平台')
+    // 休假行固定，无视覆盖
+    expect(resolveRowTimesheetCode(row('休假'), reqs, { '休假': 'X' })).toBe('休假')
+  })
+
   it('休假行固定 code=休假，无视需求绑定', () => {
     expect(resolveRowTimesheetCode(row('休假'), reqs)).toBe('休假')
   })
@@ -629,5 +648,25 @@ describe('需求创建日之前的推导隔离', () => {
     const { days } = buildMonthTimesheet([], [early], 2026, 11, EMPTY_OVERRIDES, TS_TODAY)
     const d27 = days.find((d) => d.date === '2026-11-27')!
     expect(d27.entries[0]).toMatchObject({ label: '早期需求' })
+  })
+})
+
+describe('删除手动条目后剩余条目补足', () => {
+  const list = (hours: number[]) => hours.map((h, i) => ({ label: `事项${i + 1}`, hours: h }))
+
+  it('两条 4+4 删一条 → 剩余 4 补足到 8（用户实测场景）', () => {
+    expect(scaleManualEntries(list([4]), 8).map((m) => m.hours)).toEqual([8])
+  })
+
+  it('2+2+4 删掉 4 → 剩余 2+2 等比补足到 4+4，比例保留', () => {
+    expect(scaleManualEntries(list([2, 2]), 8).map((m) => m.hours)).toEqual([4, 4])
+  })
+
+  it('删到空 → 空列表（当天无条目）', () => {
+    expect(scaleManualEntries([], 8)).toEqual([])
+  })
+
+  it('半休下删除 → 补足到 4h 额度', () => {
+    expect(scaleManualEntries(list([2]), 4).map((m) => m.hours)).toEqual([4])
   })
 })

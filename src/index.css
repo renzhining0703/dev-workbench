@@ -1914,8 +1914,8 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-day:hover { background: var(--wb-line); }
 .wb-ts-day .d { font-size: 13px; font-weight: 600; line-height: 1; }
 .wb-ts-day.today .d { color: var(--wb-brand-400); }
-/* 今天：品牌绿描边 + 微底色，加强辨识 */
-.wb-ts-day.today { border-color: var(--wb-brand-600); background: rgba(53, 131, 106, .12); }
+/* 今天：品牌绿描边 + 微底色（未被选中时；选中别的日子后让位避免混淆，仅留数字变色） */
+.wb-ts-day.today:not(.sel) { border-color: var(--wb-brand-600); background: rgba(53, 131, 106, .12); }
 .wb-ts-day.out { opacity: .35; }
 .wb-ts-day.sel { border-color: var(--wb-brand-600); background: var(--wb-brand-900-soft, var(--wb-surface-2)); }
 .wb-ts-day.rest { background: transparent; }
@@ -1923,6 +1923,8 @@ html.dark .num-accent { color: var(--wb-accent); }
 /* 漏记的工作日：淡红底 tint + 日期角小红点（替代原红虚线描边，警示降级） */
 .wb-ts-day.miss { background: var(--wb-danger-soft); border-color: transparent; }
 .wb-ts-day.miss:hover { background: var(--wb-danger-soft); filter: brightness(1.15); }
+/* 选中漏记日：miss 在 .sel 之后会盖掉选中描边（点了没反馈像「点不动」），补组合规则 */
+.wb-ts-day.miss.sel { border-color: var(--wb-brand-600); }
 .wb-ts-day .d { position: relative; }
 .wb-ts-day.miss .d::after {
   content: '';
@@ -2092,10 +2094,9 @@ html.dark .num-accent { color: var(--wb-accent); }
 }
 .wb-ts-table tbody tr:last-child td { border-bottom: none; }
 .wb-ts-table .lbl-cell { text-align: left; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-/* 工时code列：内联 WbSelect 直选；未关联提示 warn 色 */
+/* 工时code列：内联 WbSelect 直选（所有非休假行放开，无需求行存当月行级覆盖） */
 .wb-ts-table .code-cell { text-align: left; max-width: 150px; min-width: 120px; }
 .wb-ts-table .code-cell .wb-select-trigger { font-size: 10.5px; height: 26px; border-radius: 7px; }
-.wb-ts-table .code-cell .missing { color: var(--wb-warn); cursor: help; font-size: 10.5px; }
 .wb-ts-table .lbl-cell .proj-sub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--wb-ink-3); }
 .wb-ts-table .proj-cell { font-size: 11px; color: var(--wb-ink-3); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 /* 数据格热力填充：alpha tint 专用色阶（大色块降饱和，月历/待办小格子的 heat 不动），数字恒为墨色 */

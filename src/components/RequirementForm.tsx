@@ -82,7 +82,7 @@ export function RequirementFormModal({
   // 「+ 添加项目」下拉的开关
   const [addingProject, setAddingProject] = useState(false)
 
-  const { projects, visibleFields, visibleStatuses } = useStore()
+  const { projects, visibleFields, visibleStatuses, userCodes } = useStore()
 
   /**
    * 新建 / 克隆的默认状态：跟随当前使用视角
@@ -361,7 +361,7 @@ export function RequirementFormModal({
           <WbSelect
             value={draft.timesheetCode ?? ''}
             onChange={(v) => set('timesheetCode', v)}
-            options={codeSelectOptions()}
+            options={codeSelectOptions(userCodes)}
             placeholder="未绑定（复制整行时留空待补）"
             clearable
             ariaLabel="工时code"

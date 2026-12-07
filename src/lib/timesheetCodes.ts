@@ -64,12 +64,22 @@ export const VACATION_CODE = '休假'
 /** code → 项目类型 查找表 */
 const typeByCode = new Map(TIMESHEET_CODES.map((d) => [d.code, d.type]))
 
-/** code → 项目类型（未知 code 返回 undefined，UI 允许手填非字典值时兜底显示） */
-export function projectTypeOf(code: string): string | undefined {
-  return typeByCode.get(code)
+/** code → 项目类型（未知 code 返回 undefined）；userCodes 为页面维护的自定义补充项，重复 code 时内置字典优先 */
+export function projectTypeOf(code: string, userCodes?: TimesheetCodeDef[]): string | undefined {
+  const builtIn = typeByCode.get(code)
+  if (builtIn !== undefined) return builtIn
+  const found = userCodes?.find((d) => d.code === code)
+  return found ? found.type || undefined : undefined
 }
 
-/** 需求/项目绑定下拉的选项（WbSelect 兼容结构，按项目类型分组，code 全串作 label） */
-export function codeSelectOptions(): { value: string; label: string; group: string }[] {
-  return TIMESHEET_CODES.map((d) => ({ value: d.code, label: d.code, group: d.type }))
+/**
+ * code 下拉选项（WbSelect 兼容结构，按项目类型分组，code 全串作 label）。
+ * userCodes 为页面维护的自定义项，与内置字典合并；code 全串重复时内置项胜出。
+ */
+export function codeSelectOptions(userCodes?: TimesheetCodeDef[]): { value: string; label: string; group: string }[] {
+  const seen = new Set(TIMESHEET_CODES.map((d) => d.code))
+  const custom = (userCodes ?? [])
+    .filter((d) => d.code && !seen.has(d.code))
+    .map((d) => ({ value: d.code, label: d.code, group: d.type || '自定义' }))
+  return [...TIMESHEET_CODES.map((d) => ({ value: d.code, label: d.code, group: d.type })), ...custom]
 }

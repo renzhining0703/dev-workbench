@@ -18,7 +18,7 @@
 import { format, parseISO } from 'date-fns'
 import type { Requirement, TodoItem } from '../types'
 import { holidayDataOf } from './holidays'
-import { projectTypeOf, VACATION_CODE } from './timesheetCodes'
+import { projectTypeOf, VACATION_CODE, type TimesheetCodeDef } from './timesheetCodes'
 
 export type DayType = 'workday' | 'weekend' | 'holiday' | 'makeup'
 
@@ -69,6 +69,8 @@ export interface TimesheetOverrides {
   manualEntries?: Record<string, ManualEntry[]>
   /** 进半休前的条目快照（退出半休时精确还原） */
   manualEntriesBeforeHalf?: Record<string, ManualEntry[]>
+  /** 行级工时code覆盖（行名 → code）：无关联需求的手工行选 code 存这里（当月有效） */
+  rowCodes?: Record<string, string>
 }
 
 /** 手动条目：关联需求（reqId）或自由文本事项（label），hours 用户自定 */
@@ -415,10 +417,17 @@ export function toCsv(rows: TimesheetRow[], dates: string[]): string {
  * 解析汇总行的工时code：休假行固定「休假」；有绑定的需求取 Requirement.timesheetCode，
  * 未绑定返回空串（汇总表标黄提示到需求表单补绑一次）。
  */
-export function resolveRowTimesheetCode(row: TimesheetRow, requirements: Requirement[]): string {
+/** 找到行对应的需求：reqId 优先，未关联时按行名与需求名精确匹配回退（手输名称/未关联待办也能绑 code） */
+export function findRowRequirement(row: TimesheetRow, requirements: Requirement[]): Requirement | undefined {
+  const byId = row.reqId ? requirements.find((r) => r.id === row.reqId) : undefined
+  if (byId) return byId
+  return requirements.find((r) => !r.deletedAt && r.name === row.label)
+}
+
+/** 解析行的工时code：休假固定 > 需求绑定（reqId/行名匹配）> 行级覆盖（无需求手工行）> 空串 */
+export function resolveRowTimesheetCode(row: TimesheetRow, requirements: Requirement[], rowCodes: Record<string, string> = {}): string {
   if (row.label === '休假') return VACATION_CODE
-  const req = row.reqId ? requirements.find((r) => r.id === row.reqId) : undefined
-  return req?.timesheetCode ?? ''
+  return findRowRequirement(row, requirements)?.timesheetCode ?? rowCodes[row.label] ?? ''
 }
 
 /**
@@ -428,12 +437,16 @@ export function resolveRowTimesheetCode(row: TimesheetRow, requirements: Require
  * 项目类型由 code 查字典表确定；休假行项目类型固定「休假」（表内口径，非字典的公共项目）；
  * 工作类型列留空——智能表格单选字段贴文本成纯标签还得手改，索性留空对齐列位。
  */
-export function toInfoTsv(rows: TimesheetRow[], resolveCode: (row: TimesheetRow) => string): string {
+export function toInfoTsv(
+  rows: TimesheetRow[],
+  resolveCode: (row: TimesheetRow) => string,
+  userCodes?: TimesheetCodeDef[],
+): string {
   const lines: string[] = []
   for (const r of rows) {
     const isRest = r.label === '休假'
     const code = resolveCode(r)
-    const cells = [r.label, code, isRest ? '休假' : projectTypeOf(code) ?? '', '', '']
+    const cells = [r.label, code, isRest ? '休假' : projectTypeOf(code, userCodes) ?? '', '', '']
     lines.push(cells.join('\t'))
   }
   return lines.join('\n')
@@ -465,6 +478,7 @@ export function loadOverrides(monthKey: string): TimesheetOverrides {
       attributions: parsed.attributions ?? {},
       manualEntries: parsed.manualEntries ?? {},
       manualEntriesBeforeHalf: parsed.manualEntriesBeforeHalf ?? {},
+      rowCodes: parsed.rowCodes ?? {},
     }
   } catch {
     return EMPTY_OVERRIDES
