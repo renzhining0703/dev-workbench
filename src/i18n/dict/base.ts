@@ -1,0 +1,58 @@
+/** 通用 + 语言 + 设置分区 */
+export const baseZh = {
+  'common.cancel': '取消',
+  'common.confirm': '确定',
+  'common.save': '保存',
+  'common.close': '关闭',
+  'common.delete': '删除',
+  'common.edit': '编辑',
+  'common.add': '添加',
+  'common.search': '搜索',
+  'common.clear': '清除',
+  'common.all': '全部',
+  'common.none': '无',
+  'common.loading': '加载中…',
+  'common.optional': '可选',
+  'common.hours': '小时',
+
+  'lang.label': '界面语言',
+  'lang.zh': '简体中文',
+  'lang.en': 'English',
+  'lang.hint': '切换后立即生效，并同步到你的所有设备',
+  'userMenu.language': '语言',
+
+  'settings.title': '设置',
+  'settings.general': '常规',
+  'settings.display': '外观与显示',
+  'settings.notifications': '通知',
+  'settings.shortcuts': '快捷键',
+} as const
+
+export const baseEn: Record<keyof typeof baseZh, string> = {
+  'common.cancel': 'Cancel',
+  'common.confirm': 'OK',
+  'common.save': 'Save',
+  'common.close': 'Close',
+  'common.delete': 'Delete',
+  'common.edit': 'Edit',
+  'common.add': 'Add',
+  'common.search': 'Search',
+  'common.clear': 'Clear',
+  'common.all': 'All',
+  'common.none': 'None',
+  'common.loading': 'Loading…',
+  'common.optional': 'Optional',
+  'common.hours': 'h',
+
+  'lang.label': 'Language',
+  'lang.zh': '简体中文',
+  'lang.en': 'English',
+  'lang.hint': 'Takes effect immediately and syncs to all your devices',
+  'userMenu.language': 'Language',
+
+  'settings.title': 'Settings',
+  'settings.general': 'General',
+  'settings.display': 'Appearance',
+  'settings.notifications': 'Notifications',
+  'settings.shortcuts': 'Shortcuts',
+}

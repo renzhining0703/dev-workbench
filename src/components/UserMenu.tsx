@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../store/AuthContext'
+import { useStore } from '../store/StoreContext'
+import { useI18n } from '../i18n'
 import { ConfirmDialog } from './ui'
 import { ChangePasswordModal } from './ChangePasswordModal'
 import { NicknameModal } from './NicknameModal'
@@ -18,6 +20,8 @@ interface Props {
 
 export function UserMenu({ sync }: Props) {
   const auth = useAuth()
+  const { lang, setLang } = useStore()
+  const { t } = useI18n()
   const [open, setMenuOpen] = useState(false)
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [changePwOpen, setChangePwOpen] = useState(false)
@@ -80,6 +84,31 @@ export function UserMenu({ sync }: Props) {
             <div className="px-3 py-2 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
               已登录为 <span className="font-medium" style={{ color: 'var(--wb-ink)' }}>{auth.session.user.nickname || auth.session.user.username}</span>
             </div>
+            <div className="my-1 border-t" style={{ borderColor: 'var(--wb-line)' }} />
+            <button
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-[var(--wb-surface-2)]"
+              style={{ color: 'var(--wb-ink-2)' }}
+              onClick={() => {
+                setMenuOpen(false)
+                setLang(lang === 'zh' ? 'en' : 'zh')
+              }}
+              title={t('lang.hint')}
+            >
+              <span className="flex items-center gap-2">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
+                </svg>
+                {t('userMenu.language')}
+              </span>
+              {/* 显示「切过去是什么」：中文界面显示 EN，英文界面显示「中文」 */}
+              <span
+                className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+                style={{ background: 'var(--wb-surface-2)', color: 'var(--wb-brand-400)' }}
+              >
+                {lang === 'zh' ? 'EN' : '中文'}
+              </span>
+            </button>
             <div className="my-1 border-t" style={{ borderColor: 'var(--wb-line)' }} />
             <button
               className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-[var(--wb-surface-2)]"

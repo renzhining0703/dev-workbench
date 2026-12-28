@@ -6,10 +6,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import type { PasswordEntry, Project, Requirement, RequirementStatus, TodoItem, TodoPriority } from '../types'
 import type { TimesheetCodeDef } from '../lib/timesheetCodes'
+import type { Lang } from '../i18n/types'
+import { setLang as applyLangState, getLang, subscribeLang } from '../i18n/store'
 import { normalizeRequirement } from '../lib/projects'
 import { loadUserCodes, mergeUserCodes, saveUserCodes, type UserCodes } from '../lib/userCodes'
 import {
@@ -113,6 +116,10 @@ interface Store {
   applyRolePreset: (id: 'dev' | 'pm') => void
   /** 直接设置视角标记（用于选中「自定义」：保留当前配置，仅解除预设绑定） */
   setUiRole: (role: UiRole) => void
+  /** 界面语言（随 settings.uiPrefs 同步）；切换即生效 */
+  lang: Lang
+  /** 切换界面语言：落盘 + 打偏好时间戳触发推送 */
+  setLang: (lang: Lang) => void
   /** 用户自定义工时code（页面维护，随账号同步；与内置字典合并展示） */
   userCodes: TimesheetCodeDef[]
   /** 全量写入自定义工时code（管理弹窗增删后调用） */
@@ -214,6 +221,8 @@ export function StoreProvider({
   const [uiPrefsTs, setUiPrefsTsState] = useState<string>(() => loadUiPrefsTs())
   /** 用户自定义工时code（页面维护，settings.timesheetCodes 通道跨设备同步，ts LWW） */
   const [userCodes, setUserCodesState] = useState<UserCodes>(() => loadUserCodes())
+  /** 界面语言：订阅 i18n 模块级 store（AuthPage 等 provider 外也能读） */
+  const lang = useSyncExternalStore(subscribeLang, getLang, getLang)
 
   const trigger = pushTrigger ?? noopPush
   const triggerRef = useRef(trigger)
@@ -677,6 +686,19 @@ export function StoreProvider({
   )
 
   /**
+   * 切换界面语言：写 i18n store（立即生效）+ 打偏好时间戳触发推送。
+   * 语言打包在 settings.uiPrefs 里，因此复用同一条 LWW 通道。
+   */
+  const setLang = useCallback(
+    (next: Lang) => {
+      if (next === getLang()) return
+      applyLangState(next)
+      bumpPrefsTs()
+    },
+    [bumpPrefsTs],
+  )
+
+  /**
    * 应用远端 UI 偏好（由 applyRemote 调用）。
    * 仅当远端时间戳严格更新时覆盖本地（LWW），避免旧偏好冲掉刚改好的配置。
    */
@@ -689,6 +711,8 @@ export function StoreProvider({
     setFieldOrderState(prefs.fieldOrder)
     saveUiRole(prefs.role)
     setUiRoleState(prefs.role)
+    // 语言随偏好一起覆盖（远端较新才会走到这里）
+    applyLangState(prefs.lang)
     saveUiPrefsTs(prefs.updatedAt)
     setUiPrefsTsState(prefs.updatedAt)
   }, [])
@@ -783,6 +807,8 @@ export function StoreProvider({
     saveFieldOrder(defOrder)
     saveUiRole('custom')
     saveUiPrefsTs(new Date(0).toISOString())
+    // 语言回到默认中文（偏好已随账号同步，本地旧值会挡住新账号的服务端偏好）
+    applyLangState('zh')
     requirementsRef.current = []
     todosRef.current = []
     projectsRef.current = []
@@ -814,12 +840,13 @@ export function StoreProvider({
           visibleFields,
           visibleStatuses,
           fieldOrder,
+          lang,
         },
         // 自定义工时code：服务端 mergeSettings 对未知键透传保留，零协议升级
         timesheetCodes: userCodes,
       },
     }),
-    [requirements, todos, projects, passwords, archiveMonths, uiPrefsTs, uiRole, visibleFields, visibleStatuses, fieldOrder, userCodes],
+    [requirements, todos, projects, passwords, archiveMonths, uiPrefsTs, uiRole, visibleFields, visibleStatuses, fieldOrder, userCodes, lang],
   )
 
   const value = useMemo(
@@ -841,6 +868,8 @@ export function StoreProvider({
       uiRole,
       applyRolePreset,
       setUiRole,
+      lang,
+      setLang,
       userCodes: userCodes.codes,
       setUserCodes,
       addRequirement,
@@ -867,6 +896,7 @@ export function StoreProvider({
       visibleFields, setVisibleField, visibleStatuses, setVisibleStatus,
       fieldOrder, setFieldOrder, resetFieldOrder,
       uiRole, applyRolePreset, setUiRole, uiPrefsTs, userCodes, setUserCodes,
+      lang, setLang,
       addRequirement, updateRequirement, removeRequirement, restoreRequirement, importRequirements,
       addTodo, upsertPassword, removePassword, toggleTodo, updateTodo, removeTodo,
       addProject, updateProject, removeProject,

@@ -1941,6 +1941,7 @@ html.dark .num-accent { color: var(--wb-accent); }
 }
 .wb-ts-day .tag-makeup { color: var(--wb-warn); }
 .wb-ts-day .tag-vac { color: var(--wb-success); }
+.wb-ts-day .tag-ot { color: var(--wb-brand-500); }
 .wb-ts-day .tag-smart { color: var(--wb-warn); }
 /* 日历底部图例 */
 .wb-ts-legend {
@@ -2098,6 +2099,15 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-table .code-cell { text-align: left; max-width: 150px; min-width: 120px; }
 .wb-ts-table .code-cell .wb-select-trigger { font-size: 10.5px; height: 26px; border-radius: 7px; }
 .wb-ts-table .lbl-cell .proj-sub { margin-left: 6px; font-size: 10.5px; font-weight: 400; color: var(--wb-ink-3); }
+/* 汇总表事项点击复制：纯文本按钮观感，hover 提示可点，已复制短暂标绿 */
+.wb-ts-table .lbl-cell .wb-ts-item-copy {
+  display: inline-block; vertical-align: bottom;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0; margin: 0; border: none; background: transparent;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.wb-ts-table .lbl-cell .wb-ts-item-copy:hover { color: var(--wb-brand-500); text-decoration: underline dotted; text-underline-offset: 2px; }
+.wb-ts-table .wb-ts-item-copied { margin-left: 5px; font-size: 10px; font-weight: 500; color: var(--wb-success); }
 .wb-ts-table .proj-cell { font-size: 11px; color: var(--wb-ink-3); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 /* 数据格热力填充：alpha tint 专用色阶（大色块降饱和，月历/待办小格子的 heat 不动），数字恒为墨色 */
 .wb-ts-table td.heat-1 { background: var(--wb-tsh-1); }

@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom'
 import { format, parseISO } from 'date-fns'
 import type { Requirement, TodoItem, TodoPriority } from '../types'
 import { statusMeta } from '../types'
-import { nextPriority, priorityOf, PRIORITY_META, linkableRequirements } from '../lib/todos'
+import { nextPriority, priorityOf, linkableRequirements } from '../lib/todos'
 import { setAiFocusTodo } from '../lib/aiFocus'
+import { useI18n, prioKey } from '../i18n'
 
 /** 完成时间展示：HH:mm（旧数据缺 completedAt 时不显示） */
 export function fmtCompletedAt(iso: string | undefined): string {
@@ -45,6 +46,7 @@ export function TodoRow({
   reqName,
   requirements,
 }: TodoRowProps) {
+  const { t } = useI18n()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(todo.content)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -95,7 +97,6 @@ export function TodoRow({
 
   const doneTime = fmtCompletedAt(todo.completedAt)
   const prio = priorityOf(todo)
-  const prioMeta = PRIORITY_META[prio]
   // NOVA 语义色：高=危险红 / 普通=琥珀 / 低=弱化灰
   const prioChipStyle: Record<TodoPriority, CSSProperties> = {
     high: { background: 'var(--wb-danger-soft)', color: 'var(--wb-danger)' },
@@ -108,7 +109,7 @@ export function TodoRow({
       <button
         onClick={() => onToggle(todo.id)}
         className="wb-check"
-        aria-label={todo.done ? '标记未完成' : '标记完成'}
+        aria-label={todo.done ? t('todo.row.markUndone') : t('todo.row.markDone')}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
           <path d="M20 6 9 17l-5-5" />
@@ -126,7 +127,7 @@ export function TodoRow({
             if (e.key === 'Escape') cancel()
           }}
           onBlur={commit}
-          aria-label="编辑待办内容"
+          aria-label={t('todo.row.editContent')}
         />
       ) : (
         <>
@@ -141,27 +142,27 @@ export function TodoRow({
                 // 完成行禁编辑（铅笔已隐藏，双击是唯一隐藏入口，一并堵上）
                 if (!todo.done) startEdit()
               }}
-              title={todo.done ? `${todo.content}（单击携带到 AI 面板）` : `${todo.content}（单击携带到 AI 面板，双击编辑）`}
+              title={`${todo.content}${todo.done ? t('todo.row.carryHint') : t('todo.row.carryEditHint')}`}
             >
               {todo.content}
               {todo.done && doneTime && (
                 <span style={{ fontSize: 11, color: 'var(--wb-ink-3)', marginLeft: 8 }}>
-                  {doneTime} 完成
+                  {t('todo.row.doneAt', { time: doneTime })}
                 </span>
               )}
             </span>
 
             {/* 来源标签：机器人写入的待办（无 source 的旧数据视为手写，不显示） */}
             {todo.source === 'bot' && (
-              <span className="src-chip" title="这条待办由机器人（台小二）写入">
-                🤖 机器人
+              <span className="src-chip" title={t('todo.row.botHint')}>
+                🤖 {t('todo.row.bot')}
               </span>
             )}
 
             {/* 关联需求 chip：未完成可点击更换/清除；完成态纯展示锁定（统计口径仍有效，交互关闭） */}
             {reqName && todo.requirementId ? (
               todo.done ? (
-                <span className="req-chip" title="已完成，关联仅展示">
+                <span className="req-chip" title={t('todo.row.reqLockedHint')}>
                   🔗 {reqName}
                 </span>
               ) : (
@@ -171,7 +172,7 @@ export function TodoRow({
                     setPickerOpen(true)
                   }}
                   className="req-chip"
-                  title={`更换/清除「${reqName}」的关联`}
+                  title={t('todo.row.changeReq', { name: reqName })}
                 >
                   🔗 {reqName}
                 </button>
@@ -183,9 +184,9 @@ export function TodoRow({
                   setPickerOpen(true)
                 }}
                 className="req-chip req-chip-empty"
-                title="关联到需求（工时汇总更方便）"
+                title={t('todo.row.linkReq')}
               >
-                🔗 关联需求
+                🔗 {t('todo.row.linkReqShort')}
               </button>
             ) : null}
           </div>
@@ -198,10 +199,10 @@ export function TodoRow({
           onClick={() => onUpdate(todo.id, { priority: nextPriority(prio) })}
           className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold transition"
           style={prioChipStyle[prio]}
-          aria-label={`优先级：${prioMeta.label}，点击切换`}
-          title={`优先级：${prioMeta.label}，点击切换`}
+          aria-label={t('todo.row.prioAria', { label: t(prioKey(prio)) })}
+          title={t('todo.row.prioAria', { label: t(prioKey(prio)) })}
         >
-          {prio === 'high' ? '高' : prio === 'low' ? '低' : '·'}
+          {prio === 'normal' ? '·' : t(prioKey(prio))}
         </button>
       )}
 
@@ -216,8 +217,8 @@ export function TodoRow({
               }}
               className="rounded p-1 transition hover:text-blue-500"
               style={{ color: 'var(--wb-ink-3)' }}
-              aria-label="修改关联需求"
-              title="修改关联需求"
+              aria-label={t('todo.row.editReq')}
+              title={t('todo.row.editReq')}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
@@ -231,8 +232,8 @@ export function TodoRow({
               onClick={startEdit}
               className="rounded p-1 transition hover:text-blue-500"
               style={{ color: 'var(--wb-ink-3)' }}
-              aria-label="编辑待办"
-              title="编辑待办"
+              aria-label={t('todo.row.edit')}
+              title={t('todo.row.edit')}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -243,8 +244,8 @@ export function TodoRow({
           <button
             onClick={() => onRemove(todo.id)}
             className="del rounded p-1 transition"
-            aria-label="删除待办"
-            title="删除待办"
+            aria-label={t('todo.row.delete')}
+            title={t('todo.row.delete')}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -257,14 +258,14 @@ export function TodoRow({
       {pickerOpen &&
         createPortal(
           <div className="wb-req-picker-mask" onClick={() => setPickerOpen(false)}>
-            <div className="wb-req-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="选择关联需求">
+            <div className="wb-req-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('todo.row.pickerTitle')}>
               <div className="wb-req-picker-head">
-                <b>关联需求</b>
-                <button onClick={() => setPickerOpen(false)} aria-label="关闭">✕</button>
+                <b>{t('todo.row.pickerTitle')}</b>
+                <button onClick={() => setPickerOpen(false)} aria-label={t('common.close')}>✕</button>
               </div>
               <input
                 className="wb-input"
-                placeholder="搜索需求名 / 项目…"
+                placeholder={t('todo.row.pickerSearch')}
                 value={reqQuery}
                 onChange={(e) => setReqQuery(e.target.value)}
                 autoFocus
@@ -272,7 +273,7 @@ export function TodoRow({
               <div className="wb-req-picker-list">
                 {candidates.length === 0 ? (
                   <p className="wb-req-picker-empty">
-                    {reqQuery ? '没有匹配的需求' : '没有可关联的需求（已过滤已上线/已完成/待开发等）'}
+                    {reqQuery ? t('todo.row.pickerEmpty') : t('todo.row.pickerEmptyAll')}
                   </p>
                 ) : (
                   candidates.map((r) => (
@@ -292,7 +293,7 @@ export function TodoRow({
               </div>
               {todo.requirementId && (
                 <button className="wb-req-picker-clear" onClick={() => setReq(undefined)}>
-                  清除关联
+                  {t('todo.row.clearLink')}
                 </button>
               )}
             </div>

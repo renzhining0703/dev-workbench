@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { format } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
+import { useI18n } from './i18n'
 import type { Requirement, RequirementStatus, TodoPriority } from './types'
 import { StoreProvider, useStore, type PushTrigger } from './store/StoreContext'
 import { RequirementFormModal, type RequirementDraft } from './components/RequirementForm'
@@ -145,6 +144,7 @@ function AppInner({
 }) {
   const store = useStore()
   const { theme, toggle } = useTheme()
+  const { t, fmt } = useI18n()
   const [tab, setTab] = useState<Tab>('today')
   const [listView, setListView] = useState<ListView>('table')
   // 统计 Tab 二级视图：req = 需求总览，eff = 个人效率
@@ -502,12 +502,12 @@ function AppInner({
         <div className="wb-header-inner">
           <div className="wb-logo">
             <div className="wb-logo-mark">
-              <Logo size={20} title="开发工作台" />
+              <Logo size={20} title={t('app.name')} />
             </div>
             <div>
-              <div className="wb-logo-name">开发工作台</div>
+              <div className="wb-logo-name">{t('app.name')}</div>
               <div className="wb-logo-date">
-                {format(new Date(), 'yyyy年M月d日 EEEE', { locale: zhCN })}
+                {fmt(new Date(), 'full')}
               </div>
             </div>
           </div>
@@ -515,11 +515,11 @@ function AppInner({
           <nav className="wb-nav wb-nav-desktop">
             {(
               [
-                ['today', '今日概览'],
-                ['todo', '待办'],
-                ['list', '需求列表'],
-                ['stats', '统计'],
-                ['timesheet', '工时'],
+                ['today', t('nav.today')],
+                ['todo', t('nav.todo')],
+                ['list', t('nav.list')],
+                ['stats', t('nav.stats')],
+                ['timesheet', t('nav.timesheet')],
               ] as [Tab, string][]
             ).map(([key, label]) => (
               <button
@@ -538,21 +538,21 @@ function AppInner({
             <button
               onClick={() => setPaletteOpen(true)}
               className="wb-search-btn hidden md:flex"
-              aria-label="全局搜索"
-              title="全局搜索（⌘K）"
+              aria-label={t('header.search')}
+              title={t('header.searchHint')}
             >
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="11" cy="11" r="7" />
                 <path d="m21 21-4.35-4.35" />
               </svg>
-              搜索
+              {t('header.search')}
               <kbd>⌘K</kbd>
             </button>
             <button
               onClick={() => setPaletteOpen(true)}
               className="wb-icon-btn md:hidden"
-              aria-label="全局搜索"
-              title="全局搜索"
+              aria-label={t('header.search')}
+              title={t('header.search')}
             >
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="11" cy="11" r="7" />
@@ -560,11 +560,11 @@ function AppInner({
               </svg>
             </button>
 
-            <button className="wb-btn-primary" onClick={() => { setEditing(null); setFormOpen(true) }} title="新建需求（快捷键 N）">
+            <button className="wb-btn-primary" onClick={() => { setEditing(null); setFormOpen(true) }} title={t('header.newReqHint')}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              <span className="hidden sm:inline">新建需求</span>
+              <span className="hidden sm:inline">{t('header.newReq')}</span>
             </button>
 
             {/* 更多操作下拉 */}
@@ -572,8 +572,8 @@ function AppInner({
               <button
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 className="wb-icon-btn"
-                aria-label="更多操作"
-                title="更多操作"
+                aria-label={t('header.more')}
+                title={t('header.more')}
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="5" r="1.5" />
@@ -637,7 +637,7 @@ function AppInner({
                         <rect x="3" y="11" width="18" height="11" rx="2" />
                         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                       </svg>
-                      密码管理
+                      {t('nav.passwords')}
                     </button>
                     <div className="my-1 border-t" style={{ borderColor: 'var(--wb-line)' }} />
                     <button
@@ -649,7 +649,7 @@ function AppInner({
                         <rect x="2" y="6" width="20" height="12" rx="2" />
                         <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
                       </svg>
-                      快捷键
+                      {t('header.shortcuts')}
                     </button>
                     <button
                       className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-[var(--wb-surface-2)]"
@@ -660,7 +660,7 @@ function AppInner({
                         <circle cx="12" cy="12" r="3" />
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                       </svg>
-                      设置
+                      {t('header.settings')}
                     </button>
                   </div>
                 </>
@@ -674,7 +674,7 @@ function AppInner({
               <button
                 onClick={() => auth.showLogin('login')}
                 className="wb-login-btn"
-                aria-label="登录"
+                aria-label={t('header.login')}
               >
                 登录
               </button>
@@ -683,8 +683,8 @@ function AppInner({
             <button
               onClick={toggle}
               className="wb-icon-btn"
-              aria-label="切换主题"
-              title={theme === 'dark' ? '切换到浅色' : '切换到深色'}
+              aria-label={t('header.themeToDark')}
+              title={theme === 'dark' ? t('header.themeToLight') : t('header.themeToDark')}
             >
               {theme === 'dark' ? (
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -784,7 +784,7 @@ function AppInner({
                   onClick={() => setListView(v)}
                   className={`wb-pill ${listView === v ? 'active' : ''}`}
                 >
-                  {v === 'table' ? '📋 表格' : '🗂 看板'}
+                  {v === 'table' ? `📋 ${t('view.table')}` : `🗂 ${t('view.kanban')}`}
                 </button>
               ))}
             </div>
@@ -826,8 +826,8 @@ function AppInner({
             <div className="wb-pills mb-4">
               {(
                 [
-                  ['req', '需求总览'],
-                  ['eff', '个人效率'],
+                  ['req', t('stats.reqOverview')],
+                  ['eff', t('stats.efficiency')],
                 ] as const
               ).map(([key, label]) => (
                 <button

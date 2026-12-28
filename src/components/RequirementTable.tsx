@@ -25,6 +25,7 @@ import { WbSelect } from './WbSelect'
 import { RequirementDrawer } from './RequirementDrawer'
 import { AddTodoIconButton } from './AddTodoModal'
 import { canAddTodo } from '../lib/todos'
+import { useI18n, statusKey, type I18nKey } from '../i18n'
 
 type StatusFilter = 'all' | RequirementStatus
 
@@ -110,13 +111,13 @@ interface Props {
   onExternalOpened?: () => void
 }
 
-/** 时间列展示顺序：创建 / 开始 / 完成 / 提测 / 上线 */
-const TIME_FIELDS: { key: TimeFieldKey; label: string }[] = [
-  { key: 'createdAt', label: '创建' },
-  { key: 'devStartTime', label: '开始' },
-  { key: 'devEndTime', label: '完成' },
-  { key: 'testTime', label: '提测' },
-  { key: 'publishTime', label: '上线' },
+/** 时间列展示顺序：创建 / 开始 / 完成 / 提测 / 上线（显示名走 i18n） */
+const TIME_FIELDS: { key: TimeFieldKey; labelKey: I18nKey }[] = [
+  { key: 'createdAt', labelKey: 'req.timeShort.created' },
+  { key: 'devStartTime', labelKey: 'req.timeShort.devStart' },
+  { key: 'devEndTime', labelKey: 'req.timeShort.devEnd' },
+  { key: 'testTime', labelKey: 'req.timeShort.test' },
+  { key: 'publishTime', labelKey: 'req.timeShort.publish' },
 ]
 
 /** 可排序列块的固定宽度（表头与单元格共用，避免两处漂移）。
@@ -134,6 +135,7 @@ const COL_WIDTH: Partial<Record<FieldBlockId, string>> = {
  * 在需求名称下方显示醒目提示 —— 不用横向滚动到时间列就能看到。
  */
 function TestDueBadge({ r }: { r: Requirement }) {
+  const { t } = useI18n()
   const today = toDateStr(new Date())
   if (!r.testTime) return null
   if (r.status !== 'pending' && r.status !== 'developing') return null
@@ -143,12 +145,12 @@ function TestDueBadge({ r }: { r: Requirement }) {
   let bg: string
   let color: string
   if (r.testTime === today) {
-    label = '⏰ 今日提测'
+    label = `⏰ ${t('req.test.today')}`
     bg = 'var(--wb-warn-soft)'
     color = 'var(--wb-warn)'
   } else {
     const days = Math.max(1, Math.round((Date.parse(today) - Date.parse(r.testTime)) / 86400000))
-    label = `⏰ 提测超期 ${days} 天`
+    label = `⏰ ${t('req.test.overdue', { n: days })}`
     bg = 'var(--wb-danger-soft)'
     color = 'var(--wb-danger)'
   }
@@ -182,7 +184,9 @@ function RequirementTypeBadge({ r }: { r: Requirement }) {
  * 只展示 visibleFields 里开启的时间字段。
  */
 function TimeCell({ r, fields, wrap = false }: { r: Requirement; fields: VisibleFields; wrap?: boolean }) {
-  const items = TIME_FIELDS.map(({ key, label }) => {
+  const { t } = useI18n()
+  const items = TIME_FIELDS.map(({ key, labelKey }) => {
+    const label = t(labelKey)
     if (!isVisible(fields, key)) return null
     const iso = r[key] as string | null
     const date = fmtDateShort(iso)
@@ -574,19 +578,19 @@ export function RequirementTable({
 
   /** 行内复选框统一样式（accent 跟随 NOVA 品牌色） */
   const checkboxStyle = { accentColor: 'var(--wb-brand-500)' } as const
+  const { t } = useI18n()
 
   return (
     <div>
       {/* 页面标题 */}
       <div className="wb-page-head">
         <div>
-          <p className="wb-eyebrow">需求</p>
+          <p className="wb-eyebrow">{t('req.page.eyebrow')}</p>
           <h2 className="wb-page-title">
-            需求<em>清单</em>
+            {t('req.page.titleHead')}
+            <em>{t('req.page.titleEm')}</em>
           </h2>
-          <p className="wb-page-sub">
-            按状态 / 项目 / 关键词筛选 · 支持排序、批量操作与 CSV 导出
-          </p>
+          <p className="wb-page-sub">{t('req.page.sub')}</p>
         </div>
       </div>
 
@@ -600,7 +604,7 @@ export function RequirementTable({
               onClick={() => setStatusFilter('all')}
               className={`wb-pill ${statusFilter === 'all' ? 'active' : ''} ${counts.all === 0 ? 'zero' : ''}`}
             >
-              全部
+              {t('common.all')}
               <span className="cnt">{counts.all}</span>
             </button>
 
@@ -612,7 +616,7 @@ export function RequirementTable({
                 className={`wb-pill ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
               >
                 <span className={`sdot ${statusMeta(s).dot}`} />
-                {statusMeta(s).label}
+                {t(statusKey(s))}
                 <span className="cnt">{counts[s]}</span>
               </button>
             ))}
@@ -625,7 +629,7 @@ export function RequirementTable({
                 className={`wb-pill hidden md:inline-flex ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
               >
                 <span className={`sdot ${statusMeta(s).dot}`} />
-                {statusMeta(s).label}
+                {t(statusKey(s))}
                 <span className="cnt">{counts[s]}</span>
               </button>
             ))}
@@ -647,9 +651,9 @@ export function RequirementTable({
                       ? { background: 'var(--wb-surface-2)', color: 'var(--wb-ink)' }
                       : undefined
                 }
-                title="更多状态"
+                title={t('req.filter.moreStatus')}
               >
-                ⋯ 更多
+                ⋯ {t('req.filter.more')}
               </button>
               {moreOpen &&
                 morePos &&
@@ -688,7 +692,7 @@ export function RequirementTable({
                             }}
                           >
                             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta(s).dot}`} />
-                            {statusMeta(s).label}
+                            {t(statusKey(s))}
                             <span style={{ marginLeft: 'auto', opacity: 0.7 }}>{counts[s]}</span>
                           </button>
                         )
@@ -712,7 +716,7 @@ export function RequirementTable({
               ref={searchInputRef}
               className="wb-input"
               style={{ width: '100%' }}
-              placeholder="搜索名称 / 分支 / 模块 / 备注…"
+              placeholder={t('req.search.placeholder')}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
@@ -723,9 +727,9 @@ export function RequirementTable({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <WbSelect
             className="w-full sm:w-40"
-            placeholder="全部项目"
+            placeholder={t('req.project.all')}
             clearable
-            ariaLabel="按项目筛选"
+            ariaLabel={t('req.project.filterAria')}
             value={projectFilter === 'all' ? '' : projectFilter}
             onChange={(v) => setProjectFilter(v || 'all')}
             options={projectOptions}
@@ -734,7 +738,7 @@ export function RequirementTable({
           {/* 移动端排序（小屏没有表头排序入口） */}
           <WbSelect
             className="w-full sm:w-36 md:hidden"
-            ariaLabel="排序方式"
+            ariaLabel={t('req.sort.aria')}
             value={`${sortField}:${sortDir}`}
             popMinWidth={170}
             onChange={(v) => {
@@ -743,13 +747,13 @@ export function RequirementTable({
               setSortDir(d as SortDir)
             }}
             options={[
-              { value: 'createdAt:desc', label: '最新创建' },
-              { value: 'createdAt:asc', label: '最早创建' },
-              { value: 'publishTime:desc', label: '最晚上线' },
-              { value: 'publishTime:asc', label: '最早上线' },
-              { value: 'status:desc', label: '按状态' },
-              { value: 'name:asc', label: '名称 A→Z' },
-              { value: 'name:desc', label: '名称 Z→A' },
+              { value: 'createdAt:desc', label: t('req.sort.createdDesc') },
+              { value: 'createdAt:asc', label: t('req.sort.createdAsc') },
+              { value: 'publishTime:desc', label: t('req.sort.publishDesc') },
+              { value: 'publishTime:asc', label: t('req.sort.publishAsc') },
+              { value: 'status:desc', label: t('req.sort.byStatus') },
+              { value: 'name:asc', label: t('req.sort.nameAsc') },
+              { value: 'name:desc', label: t('req.sort.nameDesc') },
             ]}
           />
 
@@ -762,27 +766,27 @@ export function RequirementTable({
                 ? { borderColor: 'var(--wb-brand-400)', color: 'var(--wb-brand-500)', background: BRAND_SOFT }
                 : undefined
             }
-            title={selectMode ? '退出批量选择（Esc）' : '批量选择'}
+            title={selectMode ? t('req.batch.exitHint') : t('req.batch.enterHint')}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8" />
             </svg>
-            {selectMode ? '退出批量' : '批量'}
+            {selectMode ? t('req.batch.exit') : t('req.batch.enter')}
           </button>
 
           {/* 共 N 条 + 清除筛选：第二行右侧（替代表格底部孤行） */}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
             <span style={{ fontSize: 12, color: 'var(--wb-ink-3)', whiteSpace: 'nowrap' }}>
-              共 <b style={{ color: 'var(--wb-ink-2)', fontVariantNumeric: 'tabular-nums' }}>{filtered.length}</b> 条
+              {t('req.count', { n: filtered.length })}
             </span>
             {hasActiveFilter && (
               <button
                 className="wb-btn-ghost"
                 style={{ height: 30, padding: '0 8px', fontSize: 12 }}
                 onClick={clearFilters}
-                title="重置全部筛选条件"
+                title={t('req.filter.reset')}
               >
-                ↺ 清除筛选
+                ↺ {t('req.filter.clear')}
               </button>
             )}
           </div>
@@ -799,44 +803,44 @@ export function RequirementTable({
           }}
         >
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--wb-ink)' }}>
-            {selectedIds.size > 0 ? `已选 ${selectedIds.size} 项` : '批量模式：勾选行首复选框'}
+            {selectedIds.size > 0 ? t('req.batch.selected', { n: selectedIds.size }) : t('req.batch.hint')}
           </span>
           <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <WbSelect
               style={{ width: 128 }}
-              placeholder="批量改状态"
+              placeholder={t('req.batch.statusPlaceholder')}
               value={''}
               popMinWidth={170}
-              ariaLabel="批量改状态"
+              ariaLabel={t('req.batch.statusPlaceholder')}
               onChange={(v) => {
                 if (v) {
                   selectedIds.forEach((id) => onStatusChange(id, v as RequirementStatus))
                   clearSelection()
                 }
               }}
-              options={visibleStatusOptions(visibleStatuses)}
+              options={visibleStatusOptions(visibleStatuses, undefined, (s) => t(statusKey(s)))}
             />
             <button className="wb-btn-ghost" onClick={handleBatchExport}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
               </svg>
-              导出选中
+              {t('req.batch.export')}
             </button>
             {onBatchDelete && (
               <button className="wb-btn-danger-soft" onClick={() => setBatchDeleteIds([...selectedIds])}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" />
                 </svg>
-                删除选中
+                {t('req.batch.delete')}
               </button>
             )}
             <button
               className="rounded-lg px-2 py-1.5 text-xs"
               style={{ color: 'var(--wb-ink-3)' }}
               onClick={exitSelectMode}
-              title="快捷键 Esc"
+              title={t('req.batch.escHint')}
             >
-              退出批量
+              {t('req.batch.exit')}
             </button>
           </div>
         </div>
@@ -876,15 +880,15 @@ export function RequirementTable({
                   <path d="m21 21-4.3-4.3M8 11h6" />
                 </svg>
               }
-              title="没有匹配的需求"
-              subtitle="试试调整筛选条件或搜索关键词"
+              title={t('req.empty.searchTitle')}
+              subtitle={t('req.empty.searchSub')}
               action={
                 <button className="wb-btn-ghost" onClick={clearFilters}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                     <path d="M3 3v5h5" />
                   </svg>
-                  清除筛选
+                  {t('req.filter.clear')}
                 </button>
               }
             />
@@ -896,8 +900,8 @@ export function RequirementTable({
                   <path d="M14 2v6h6M12 18v-6M9 15h6" />
                 </svg>
               }
-              title="还没有需求记录"
-              subtitle="点击「新建需求」创建第一条，或从顶栏导入历史数据"
+              title={t('req.empty.title')}
+              subtitle={t('req.empty.sub')}
             />
           )
         ) : (
@@ -923,7 +927,7 @@ export function RequirementTable({
                       onClick={() => toggleSort('name')}
                     >
                       <span className="inline-flex items-center gap-1">
-                        需求名称
+                        {t('req.col.name')}
                         <SortIcon active={sortField === 'name'} dir={sortDir} />
                       </span>
                     </th>
@@ -936,18 +940,22 @@ export function RequirementTable({
                           onClick={() => toggleSort('status')}
                         >
                           <span className="inline-flex items-center gap-1">
-                            状态
+                            {t('req.col.status')}
                             <SortIcon active={sortField === 'status'} dir={sortDir} />
                           </span>
                         </th>
                       ) : (
                         <th key={id} className={COL_WIDTH[id]}>
-                          {id === 'projectBranch' ? '项目 / 分支' : id === 'module' ? '发布模块' : '时间'}
+                          {id === 'projectBranch'
+                            ? t('req.col.projectBranch')
+                            : id === 'module'
+                              ? t('req.col.module')
+                              : t('req.col.time')}
                         </th>
                       ),
                     )}
                     <th className="sticky right-0 z-10" style={{ textAlign: 'right', boxShadow: '-4px 0 8px -4px rgba(0,0,0,.06)' }}>
-                      操作
+                      {t('req.col.actions')}
                     </th>
                   </tr>
                 </thead>
@@ -978,9 +986,9 @@ export function RequirementTable({
                             e.stopPropagation()
                             copyWithFeedback(r.name, setCopiedName)
                           }}
-                          title="点击复制名称"
+                          title={t('req.copy.nameHint')}
                         >
-                          {copiedName === r.name ? '✓ 已复制' : (
+                          {copiedName === r.name ? `✓ ${t('req.copy.copied')}` : (
                             <>
                               {highlight(r.name, keyword)}
                               <RequirementTypeBadge r={r} />
@@ -1036,17 +1044,17 @@ export function RequirementTable({
                                   <WbSelect
                                     size="sm"
                                     value={r.status}
-                                    ariaLabel={`修改「${r.name}」的状态`}
+                                    ariaLabel={t('req.status.changeAria', { name: r.name })}
                                     popMinWidth={150}
                                     prefixDot={
                                       <span
                                         className={`sdot ${statusMeta(r.status).dot}`}
-                                        title={`筛选「${statusMeta(r.status).label}」状态`}
+                                        title={t('req.status.filterTitle', { label: t(statusKey(r.status)) })}
                                       />
                                     }
                                     onPrefixClick={() => setStatusFilter(r.status)}
                                     onChange={(s) => s && onStatusChange(r.id, s as RequirementStatus)}
-                                    options={visibleStatusOptions(visibleStatuses, r.status)}
+                                    options={visibleStatusOptions(visibleStatuses, r.status, (sv) => t(statusKey(sv)))}
                                   />
                                 </div>
                               </td>
@@ -1070,7 +1078,7 @@ export function RequirementTable({
                           <button
                             onClick={() => onEdit(r)}
                             className="wb-icon-sm"
-                            title="编辑"
+                            title={t('req.action.edit')}
                           >
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -1087,7 +1095,7 @@ export function RequirementTable({
                             <button
                               onClick={() => onClone(r)}
                               className="wb-icon-sm"
-                              title="克隆（以当前需求为模板新建）"
+                              title={t('req.action.cloneHint')}
                             >
                               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
@@ -1098,7 +1106,7 @@ export function RequirementTable({
                           <button
                             onClick={() => setDeleteId(r.id)}
                             className="wb-icon-sm danger"
-                            title="删除"
+                            title={t('req.action.delete')}
                           >
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" />
@@ -1152,8 +1160,8 @@ export function RequirementTable({
 
       <ConfirmDialog
         open={!!deleteId}
-        title="删除需求"
-        message={`确定删除「${deleting?.name ?? ''}」吗？删除后 5 秒内可撤销。`}
+        title={t('req.delete.title')}
+        message={t('req.delete.message', { name: deleting?.name ?? '' })}
         onCancel={() => setDeleteId(null)}
         onConfirm={() => {
           if (deleteId) onDelete(deleteId)
@@ -1164,8 +1172,8 @@ export function RequirementTable({
       {/* 批量删除确认 */}
       <ConfirmDialog
         open={!!batchDeleteIds}
-        title="批量删除"
-        message={`确定删除选中的 ${batchDeleteIds?.length ?? 0} 条需求吗？删除后 5 秒内可撤销。`}
+        title={t('req.batchDelete.title')}
+        message={t('req.batchDelete.message', { n: batchDeleteIds?.length ?? 0 })}
         onCancel={() => setBatchDeleteIds(null)}
         onConfirm={() => {
           if (batchDeleteIds && onBatchDelete) {
@@ -1215,7 +1223,7 @@ export function RequirementTable({
                   background: 'var(--wb-surface-2)',
                 }}
               >
-                全部项目（{requirementProjectNames(overflow.r).length}）
+                {t('req.project.allCount', { n: requirementProjectNames(overflow.r).length })}
               </div>
               <div className="py-1">
                 {requirementProjectModules(overflow.r).map(({ project, module, publishedAt }) => (
@@ -1242,9 +1250,9 @@ export function RequirementTable({
                     <span
                       className={`wb-code module ${publishedAt ? 'published' : ''}`}
                       style={{ maxWidth: 168 }}
-                      title={module || '全量发布'}
+                      title={module || t('req.module.fullPublish')}
                     >
-                      {module || '全量'}
+                      {module || t('req.module.full')}
                     </span>
                   </div>
                 ))}
@@ -1281,6 +1289,7 @@ function ProjectBranchCell({
   onCopyBranch: (b: string) => void
   onOpenOverflow: (e: React.MouseEvent<HTMLButtonElement>) => void
 }) {
+  const { t } = useI18n()
   const items = requirementProjectModules(r)
   const names = items.map((i) => i.project)
   /** 项目名 → 是否已上线（用于项目列文字上色） */
@@ -1291,7 +1300,7 @@ function ProjectBranchCell({
     <div className="flex flex-col gap-1.5">
       {showProject && (
         <div className="wb-pb-line" title={names.length > 0 ? names.join('、') : undefined}>
-          <span className="wb-pb-label">项目:</span>
+          <span className="wb-pb-label">{t('req.label.project')}:</span>
           {names.length > 0 ? (
             <>
               <span className="wb-pb-value">
@@ -1312,9 +1321,9 @@ function ProjectBranchCell({
                     e.stopPropagation()
                     onOpenOverflow(e)
                   }}
-                  title={`还有 ${names.length - shown.length} 个项目，点击查看全部`}
+                  title={t('req.project.moreHint', { n: names.length - shown.length })}
                 >
-                  (等{names.length}个)
+                  {t('req.project.moreSuffix', { n: names.length })}
                 </button>
               )}
             </>
@@ -1325,7 +1334,7 @@ function ProjectBranchCell({
       )}
       {showBranch && (
         <div className="wb-pb-line">
-          <span className="wb-pb-label">分支:</span>
+          <span className="wb-pb-label">{t('req.label.branch')}:</span>
           {r.branch ? (
             <code
               onClick={(e) => {
@@ -1338,9 +1347,9 @@ function ProjectBranchCell({
                   ? { background: 'var(--wb-success-soft)', color: 'var(--wb-success)', fontWeight: 600 }
                   : undefined
               }
-              title="点击复制分支名"
+              title={t('req.copy.branchHint')}
             >
-              {copiedBranch === r.branch ? '✓ 已复制' : highlight(r.branch, keyword)}
+              {copiedBranch === r.branch ? `✓ ${t('req.copy.copied')}` : highlight(r.branch, keyword)}
             </code>
           ) : (
             <span style={{ color: 'var(--wb-ink-3)' }}>—</span>
@@ -1370,6 +1379,7 @@ function ModuleLines({
   onCopyModule: (line: string) => void
   onTogglePublished?: (id: string, project: string) => void
 }) {
+  const { t } = useI18n()
   const items = requirementProjectModules(r)
   if (items.length === 0) {
     return <span style={{ color: 'var(--wb-ink-3)', opacity: 0.6 }}>—</span>
@@ -1399,15 +1409,15 @@ function ModuleLines({
                     { background: BRAND_SOFT, color: 'var(--wb-brand-500)', fontWeight: 600 }
                   : undefined
               }
-              title={`${lineLabel}（点击复制）`}
+              title={t('req.copy.moduleHint', { label: lineLabel })}
             >
               {isCopied ? (
-                '✓ 已复制'
+                `✓ ${t('req.copy.copied')}`
               ) : (
                 <>
                   {highlight(project, keyword)}:{' '}
                   <span style={{ opacity: module ? 1 : 0.75 }}>
-                    {highlight(module || '全量', keyword)}
+                    {highlight(module || t('req.module.full'), keyword)}
                   </span>
                 </>
               )}
@@ -1484,6 +1494,7 @@ function RequirementCard({
   onDelete: () => void
   onFilterStatus: (s: RequirementStatus) => void
 }) {
+  const { t } = useI18n()
   const meta = statusMeta(r.status)
   const showProject = isVisible(visibleFields, 'project')
   const showBranch = isVisible(visibleFields, 'branch')
@@ -1511,7 +1522,7 @@ function RequirementCard({
           <button
             onClick={() => onFilterStatus(r.status)}
             className={`wb-chip st-${r.status}`}
-            title={`筛选「${meta.label}」状态`}
+            title={t('req.status.filterTitle', { label: meta.label })}
           >
             <span className="dot" />
             {meta.label}
@@ -1522,7 +1533,7 @@ function RequirementCard({
           <button
             onClick={onEdit}
             className="wb-icon-sm"
-            title="编辑"
+            title={t('req.action.edit')}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -1532,7 +1543,7 @@ function RequirementCard({
             <button
               onClick={onClone}
               className="wb-icon-sm"
-              title="克隆"
+              title={t('req.action.clone')}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
@@ -1543,7 +1554,7 @@ function RequirementCard({
           <button
             onClick={onDelete}
             className="wb-icon-sm danger"
-            title="删除"
+            title={t('req.action.delete')}
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" />
@@ -1557,7 +1568,7 @@ function RequirementCard({
         className="cursor-pointer font-medium leading-snug transition"
         style={{ color: 'var(--wb-ink)' }}
         onClick={onOpen}
-        title="点击查看详情"
+        title={t('req.action.viewDetail')}
       >
         {highlight(r.name, keyword)}
         <RequirementTypeBadge r={r} />

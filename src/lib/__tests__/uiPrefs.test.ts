@@ -34,6 +34,7 @@ describe('mergeUiPrefs', () => {
       visibleFields: pm.visibleFields,
       visibleStatuses: pm.visibleStatuses,
       fieldOrder: pm.fieldOrder,
+      lang: 'en',
     }
     const merged = mergeUiPrefs(raw)
     expect(merged).toEqual(raw)
@@ -44,6 +45,7 @@ describe('mergeUiPrefs', () => {
     expect(merged!.role).toBe('custom')
     expect(merged!.updatedAt).toBe(new Date(0).toISOString())
     expect(merged!.visibleStatuses.done).toBe(true) // 非布尔回退默认
+    expect(merged!.lang).toBe('zh') // 缺 lang 回退中文
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays, resolveRowTimesheetCode, findRowRequirement, toInfoTsv, type TimesheetRow } from './timesheet'
+import { dayTypeOf, lastWorkdayOfMonth, monthDayList, splitHours, buildMonthTimesheet, scaleManualEntries, toTsv, toHoursGrid, exportDates, EMPTY_OVERRIDES, isDayFilled, listRestDays, resolveRowTimesheetCode, findRowRequirement, toInfoTsv, REST_LABEL, UNLINKED_LABEL, type TimesheetRow } from './timesheet'
 import { projectTypeOf, TIMESHEET_CODES } from './timesheetCodes'
 import type { Requirement, TodoItem } from '../types'
 
@@ -563,7 +563,12 @@ describe('每日提醒口径：isDayFilled / listRestDays', () => {
 })
 
 describe('工时code 绑定与复制整行', () => {
-  const row = (label: string, p: { reqId?: string; project?: string; perDay?: Record<string, number> } = {}): TimesheetRow => ({
+  const row = (
+    label: string,
+    p: { reqId?: string; project?: string; perDay?: Record<string, number>; kind?: TimesheetRow['kind'] } = {},
+  ): TimesheetRow => ({
+    id: p.kind === 'rest' || label === REST_LABEL ? 'rest' : p.reqId ? `req:${p.reqId}` : `label:${label}`,
+    kind: p.kind ?? (label === REST_LABEL ? 'rest' : 'work'),
     label,
     reqId: p.reqId,
     project: p.project,
@@ -668,5 +673,135 @@ describe('删除手动条目后剩余条目补足', () => {
 
   it('半休下删除 → 补足到 4h 额度', () => {
     expect(scaleManualEntries(list([2]), 4).map((m) => m.hours)).toEqual([4])
+  })
+})
+
+describe('汇总行身份（id/kind）与显示文案解耦', () => {
+  it('休假行的 id=rest、kind=rest，不依赖 label 文本判断', () => {
+    const ov = { ...EMPTY_OVERRIDES, vacation: { '2026-12-02': true } }
+    const { rows } = buildMonthTimesheet([], [], 2026, 12, ov, TS_TODAY)
+    const rest = rows.find((r) => r.kind === 'rest')!
+    expect(rest).toBeTruthy()
+    expect(rest.id).toBe('rest')
+    expect(rest.label).toBe(REST_LABEL)
+  })
+
+  it('需求行 id 带 req 前缀；手工事项行 id 带 label 前缀；两者 kind 均为 work', () => {
+    const req = mkReq({ id: 'rX', name: '需求X' })
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      manualEntries: { '2026-12-02': [{ label: '环境排查', hours: 8 }] },
+    }
+    const { rows } = buildMonthTimesheet([], [req], 2026, 12, ov, TS_TODAY)
+    // 需求行来自区间/智能推导（12-02 早于 today，落入推导范围）
+    expect(rows.every((r) => r.kind === 'work')).toBe(true)
+    expect(rows.find((r) => r.label === '环境排查')?.id).toBe('label:环境排查')
+    const reqRow = rows.find((r) => r.reqId === 'rX')
+    if (reqRow) expect(reqRow.id).toBe('req:rX')
+  })
+
+  it('未关联待办兜底行：kind=unlinked、id=unlinked、label 用固定常量', () => {
+    // 有未关联待办（无 reqId），且需求池为空 → 走兜底标签
+    const todos = [mkTodo({ id: 't1', completedAt: '2026-12-02T10:00:00' })]
+    const { rows } = buildMonthTimesheet(todos, [], 2026, 12, EMPTY_OVERRIDES, TS_TODAY)
+    const u = rows.find((r) => r.kind === 'unlinked')
+    expect(u?.id).toBe('unlinked')
+    expect(u?.label).toBe(UNLINKED_LABEL)
+  })
+
+  it('导出恒中文：英文界面下 toInfoTsv/复制内容仍是「休假」', () => {
+    const ov = { ...EMPTY_OVERRIDES, vacation: { '2026-12-02': true } }
+    const { rows } = buildMonthTimesheet([], [], 2026, 12, ov, TS_TODAY)
+    const tsv = toInfoTsv(rows, (r) => resolveRowTimesheetCode(r, []))
+    // 第一列事项名、第三列项目类型都固定中文，与界面语言无关
+    expect(tsv.split('\t')[0]).toBe(REST_LABEL)
+    expect(tsv.split('\t')[2]).toBe(REST_LABEL)
+  })
+})
+
+describe('周末/节假日加班（overtime 标记 + 手动条目）', () => {
+  it('周六加班一天：按加班条目产出（source=overtime），计入汇总与合计，不算漏记', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      overtime: {
+        '2026-12-05': {
+          mode: 'full' as const,
+          entries: [
+            { reqId: 'rA', label: '需求A', hours: 5 },
+            { label: '上线值守', hours: 3 },
+          ],
+        },
+      },
+    }
+    const { days, rows, totalHours, emptyWorkdays } = buildMonthTimesheet([], [reqA], 2026, 12, ov, TS_TODAY)
+    const d5 = days.find((d) => d.date === '2026-12-05')!
+    expect(d5.dayType).toBe('weekend')
+    expect(d5.entries).toEqual([
+      { label: '需求A', reqId: 'rA', project: 'ks', source: 'overtime', hours: 5 },
+      { label: '上线值守', source: 'overtime', hours: 3 },
+    ])
+    expect(rows.find((r) => r.label === '需求A')!.perDay['2026-12-05']).toBe(5)
+    expect(rows.find((r) => r.label === '上线值守')!.total).toBe(3)
+    // 12 月 23 个工作日自动推导各 8h（184）+ 周六加班 8h
+    expect(totalHours).toBe(184 + 8)
+    expect(emptyWorkdays).not.toContain('2026-12-05')
+    expect(isDayFilled(d5, false)).toBe(true)
+  })
+
+  it('周日加班半天：照条目录入，未填事项的空占位条目不产出', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      overtime: {
+        '2026-12-06': {
+          mode: 'half' as const,
+          entries: [
+            { label: '', hours: 4 },
+            { label: '值班', hours: 4 },
+          ],
+        },
+      },
+    }
+    const { days, totalHours } = buildMonthTimesheet([], [reqA], 2026, 12, ov, TS_TODAY)
+    const d6 = days.find((d) => d.date === '2026-12-06')!
+    expect(d6.entries).toEqual([{ label: '值班', source: 'overtime', hours: 4 }])
+    expect(totalHours).toBe(184 + 4)
+  })
+
+  it('法定节假日（非周末）同样支持加班', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      overtime: { '2026-10-01': { mode: 'full' as const, entries: [{ label: '国庆值班', hours: 8 }] } },
+    }
+    const { days, rows } = buildMonthTimesheet([], [reqA], 2026, 10, ov, TS_TODAY)
+    const d1 = days.find((d) => d.date === '2026-10-01')!
+    expect(d1.dayType).toBe('holiday')
+    expect(d1.entries).toEqual([{ label: '国庆值班', source: 'overtime', hours: 8 }])
+    expect(rows.find((r) => r.label === '国庆值班')!.total).toBe(8)
+  })
+
+  it('工作日/调休上班日的 overtime 标记不生效（只认 weekend/holiday）', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      overtime: {
+        '2026-12-02': { mode: 'full' as const, entries: [{ label: '误标加班', hours: 8 }] }, // 周三
+        '2026-02-14': { mode: 'full' as const, entries: [{ label: '调休误标', hours: 8 }] }, // 调休上班周六
+      },
+    }
+    const dec = buildMonthTimesheet([], [], 2026, 12, ov, TS_TODAY)
+    expect(dec.days.find((d) => d.date === '2026-12-02')!.entries).toEqual([])
+    const feb = buildMonthTimesheet([], [], 2026, 2, ov, TS_TODAY)
+    expect(feb.days.find((d) => d.date === '2026-02-14')!.dayType).toBe('makeup')
+    expect(feb.days.find((d) => d.date === '2026-02-14')!.entries).toEqual([])
+  })
+
+  it('手动模式（autoDerive=false）下加班照常产出，不受自动推导开关影响', () => {
+    const ov = {
+      ...EMPTY_OVERRIDES,
+      overtime: { '2026-12-05': { mode: 'full' as const, entries: [{ label: '发版', hours: 8 }] } },
+    }
+    const { days } = buildMonthTimesheet([], [reqA], 2026, 12, ov, TS_TODAY, false)
+    expect(days.find((d) => d.date === '2026-12-05')!.entries).toEqual([
+      { label: '发版', source: 'overtime', hours: 8 },
+    ])
   })
 })

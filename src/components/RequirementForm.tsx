@@ -9,6 +9,7 @@ import { Modal, ProjectPublishedChip } from './ui'
 import { Select } from './Select'
 import { WbSelect } from './WbSelect'
 import { codeSelectOptions } from '../lib/timesheetCodes'
+import { useI18n, statusKey, type I18nKey } from '../i18n'
 
 export type RequirementDraft = Omit<Requirement, 'id' | 'updatedAt'>
 
@@ -34,13 +35,13 @@ const emptyDraft = (status: RequirementStatus, branch: string): RequirementDraft
   timesheetCode: '',
 })
 
-/** 需求类型下拉选项：工单/样式/bug/文案为无 PRD 类型，机器人不跟踪 PRD */
-const requirementTypeOptions: Array<{ value: RequirementType; label: string }> = [
-  { value: 'normal', label: '常规需求' },
-  { value: 'ticket', label: '线上工单' },
-  { value: 'style', label: '样式优化' },
-  { value: 'bug', label: 'bug 修复' },
-  { value: 'copy', label: '文案调整' },
+/** 需求类型下拉选项：工单/样式/bug/文案为无 PRD 类型，机器人不跟踪 PRD（显示名走 i18n） */
+const requirementTypeOptions: Array<{ value: RequirementType; labelKey: I18nKey }> = [
+  { value: 'normal', labelKey: 'req.type.normal' },
+  { value: 'ticket', labelKey: 'req.type.ticket' },
+  { value: 'style', labelKey: 'req.type.style' },
+  { value: 'bug', labelKey: 'req.type.bug' },
+  { value: 'copy', labelKey: 'req.type.copy' },
 ]
 
 /** 时间字段：ISO -> yyyy-MM-dd，供 input[type=date] 使用 */
@@ -83,6 +84,7 @@ export function RequirementFormModal({
   const [addingProject, setAddingProject] = useState(false)
 
   const { projects, visibleFields, visibleStatuses, userCodes } = useStore()
+  const { t } = useI18n()
 
   /**
    * 新建 / 克隆的默认状态：跟随当前使用视角
@@ -142,7 +144,7 @@ export function RequirementFormModal({
     } else if (prefill) {
       // 克隆模式：复制模板字段，时间清空、状态回落到当前视角默认、分支用今日新前缀
       setDraft({
-        name: prefill.name ? `${prefill.name} (副本)` : '',
+        name: prefill.name ? `${prefill.name}${t('req.form.cloneSuffix')}` : '',
         project: prefill.project ?? '',
         projects: (prefill.projects ?? []).map((p) => ({ ...p })),
         branch: defaultBranch,
@@ -228,14 +230,14 @@ export function RequirementFormModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={initial ? '编辑需求' : prefill ? '克隆需求' : '新建需求'}
+      title={initial ? t('req.form.editTitle') : prefill ? t('req.form.cloneTitle') : t('req.form.createTitle')}
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>需求名称 *</label>
+          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.name')} *</label>
           <input
             className="wb-input"
-            placeholder="如：首页改版 - 登录态优化"
+            placeholder={t('req.form.namePlaceholder')}
             value={draft.name}
             onChange={(e) => set('name', e.target.value)}
             autoFocus
@@ -245,9 +247,9 @@ export function RequirementFormModal({
         {isVisible(visibleFields, 'project') && (
           <div className="sm:col-span-2">
             <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
-              所属项目
+              {t('req.form.projects')}
               <span className="ml-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-                一个需求可关联多个项目，各自指定发布方式与上线状态
+                {t('req.form.projectsHint')}
               </span>
             </label>
             <div className="space-y-2">
@@ -266,13 +268,13 @@ export function RequirementFormModal({
                     {isVisible(visibleFields, 'module') && (moduleBased || !!ref.publishModule.trim()) ? (
                       <input
                         className="wb-input h-8 flex-1 py-1 text-xs"
-                        placeholder="发布模块，如 make/（留空 = 全量）"
+                        placeholder={t('req.form.modulePlaceholder')}
                         value={ref.publishModule}
                         onChange={(e) => setProjectModule(ref.project, e.target.value)}
                       />
                     ) : (
                       <span className="flex-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-                        全量发布
+                        {t('req.module.fullPublish')}
                       </span>
                     )}
                     {/* 项目维度上线标记：各项目可分批上线，点一下切换 */}
@@ -285,7 +287,7 @@ export function RequirementFormModal({
                       type="button"
                       className="shrink-0 rounded-md p-1 transition hover:bg-[var(--wb-surface-2)] hover:text-[var(--wb-danger)]"
                       style={{ color: 'var(--wb-ink-3)' }}
-                      title="移除该项目"
+                      title={t('req.form.removeProject')}
                       onClick={() => removeProjectRef(ref.project)}
                     >
                       <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -300,7 +302,7 @@ export function RequirementFormModal({
                   value={null}
                   onChange={(p) => p && addProjectRef(p)}
                   options={projectOptions}
-                  placeholder="搜索并选择项目"
+                  placeholder={t('req.form.projectPlaceholder')}
                   clearable
                   onClear={() => setAddingProject(false)}
                 />
@@ -312,92 +314,92 @@ export function RequirementFormModal({
                   disabled={projectOptions.length === 0}
                   onClick={() => setAddingProject(true)}
                 >
-                  + 添加项目
-                  {projectOptions.length === 0 && '（项目库已全部选中，可到顶栏「项目管理」维护）'}
+                  + {t('req.form.addProject')}
+                  {projectOptions.length === 0 && t('req.form.allProjectsSelected')}
                 </button>
               )}
             </div>
             <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-              选项来自「项目管理」，可到顶栏维护；项目是否支持分模块发布也在那里配置
+              {t('req.form.projectSourceHint')}
             </p>
             <p className="mt-0.5 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-              多个项目分批上线时，点「未上线 / 已上线」单独标记各项目（已上线在列表里显示为绿色）
+              {t('req.form.publishToggleHint')}
             </p>
           </div>
         )}
 
         {isVisible(visibleFields, 'branch') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>代码分支</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.branch')}</label>
             <input
               className="wb-input"
-              placeholder="如：feature/login-optimize"
+              placeholder={t('req.form.branchPlaceholder')}
               value={draft.branch}
               onChange={(e) => set('branch', e.target.value)}
             />
             <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-              新建时自动填入 <code className="rounded bg-[var(--wb-surface-2)] px-1 py-0.5">feature/&lt;今日&gt;/REQ-</code>，可继续修改
+              {t('req.form.branchHint')}
             </p>
           </div>
         )}
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>需求类型</label>
+          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.type')}</label>
           <Select
             value={draft.type ?? 'normal'}
-            onChange={(t) => set('type', t)}
-            options={requirementTypeOptions}
+            onChange={(v) => set('type', v)}
+            options={requirementTypeOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
           />
           <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-            工单/样式/bug/文案为无 PRD 类型，机器人不跟踪其 PRD
+            {t('req.form.typeHint')}
           </p>
         </div>
 
         <div>
           <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
-            工时code
-            <span className="ml-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>（可选）</span>
+            {t('req.form.code')}
+            <span className="ml-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>({t('common.optional')})</span>
           </label>
           <WbSelect
             value={draft.timesheetCode ?? ''}
             onChange={(v) => set('timesheetCode', v)}
             options={codeSelectOptions(userCodes)}
-            placeholder="未绑定（复制整行时留空待补）"
+            placeholder={t('req.form.codePlaceholder')}
             clearable
-            ariaLabel="工时code"
+            ariaLabel={t('req.form.code')}
           />
           <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-            产研工时表填报用；绑定后「复制整行」自动带出，项目类型随 code 自动确定
+            {t('req.form.codeHint')}
           </p>
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>PRD 链接</label>
+          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.prd')}</label>
           <input
             className="wb-input"
-            placeholder="如：https://xxx.feishu.cn/docs/…（可选）"
+            placeholder={t('req.form.prdPlaceholder')}
             value={draft.prdUrl ?? ''}
             onChange={(e) => set('prdUrl', e.target.value)}
           />
           <p className="mt-1 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-            飞书等需求文档链接；填写后机器人可每日扫描文档变更
+            {t('req.form.prdHint')}
           </p>
         </div>
 
         {isVisible(visibleFields, 'status') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>当前状态</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.status')}</label>
             <Select
               value={draft.status}
               onChange={(s) => set('status', s)}
-              options={visibleStatusOptions(visibleStatuses, draft.status)}
+              options={visibleStatusOptions(visibleStatuses, draft.status, (sv) => t(statusKey(sv)))}
             />
           </div>
         )}
 
         {isVisible(visibleFields, 'createdAt') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>创建时间</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.createdAt')}</label>
             <input
               type="date"
               className="wb-input"
@@ -410,7 +412,7 @@ export function RequirementFormModal({
 
         {isVisible(visibleFields, 'devStartTime') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>开始时间</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.devStartTime')}</label>
             <input
               type="date"
               className="wb-input"
@@ -423,7 +425,7 @@ export function RequirementFormModal({
 
         {isVisible(visibleFields, 'devEndTime') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>完成时间</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.devEndTime')}</label>
             <input
               type="date"
               className="wb-input"
@@ -436,7 +438,7 @@ export function RequirementFormModal({
 
         {isVisible(visibleFields, 'testTime') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>提测时间</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.testTime')}</label>
             <input
               type="date"
               className="wb-input"
@@ -449,7 +451,7 @@ export function RequirementFormModal({
 
         {isVisible(visibleFields, 'publishTime') && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>上线时间</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.publishTime')}</label>
             <input
               type="date"
               className="wb-input"
@@ -462,10 +464,10 @@ export function RequirementFormModal({
 
         {isVisible(visibleFields, 'remark') && (
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>备注</label>
+            <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>{t('req.form.remark')}</label>
             <textarea
               className="wb-input min-h-[72px] resize-y"
-              placeholder="补充说明（可选）"
+              placeholder={t('req.form.remarkPlaceholder')}
               value={draft.remark}
               onChange={(e) => set('remark', e.target.value)}
             />
@@ -474,9 +476,9 @@ export function RequirementFormModal({
       </div>
 
       <div className="mt-6 flex justify-end gap-2">
-        <button className="wb-btn-ghost" onClick={onClose}>取消</button>
+        <button className="wb-btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
         <button className="wb-btn-primary" disabled={!valid} onClick={submit}>
-          {initial ? '保存修改' : '创建需求'}
+          {initial ? t('req.form.submitSave') : t('req.form.submitCreate')}
         </button>
       </div>
     </Modal>

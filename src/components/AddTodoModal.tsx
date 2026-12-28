@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { format, startOfMonth } from 'date-fns'
+import { startOfMonth } from 'date-fns'
 import type { Requirement, TodoItem, TodoPriority } from '../types'
 import { PRIORITY_META, defaultTodoContent, linkedTodosOf } from '../lib/todos'
 import { fmtDateShort, toDateStr } from '../lib/utils'
 import { Modal } from './ui'
+import { useI18n } from '../i18n'
 import { CalendarGrid } from './CalendarGrid'
 
 /**
@@ -17,8 +18,8 @@ import { CalendarGrid } from './CalendarGrid'
 
 const PRIORITIES: TodoPriority[] = ['low', 'normal', 'high']
 
-/** 日期快捷按钮：今天 / 明天 / 下周一 */
-function quickDates(): { label: string; date: string }[] {
+/** 日期快捷按钮：今天 / 明天 / 下周一（显示名走 i18n） */
+function quickDates(): { labelKey: 'todo.quick.today' | 'todo.quick.tomorrow' | 'todo.quick.nextMonday'; date: string }[] {
   const today = new Date()
   const tomorrow = new Date(today)
   tomorrow.setDate(tomorrow.getDate() + 1)
@@ -26,13 +27,12 @@ function quickDates(): { label: string; date: string }[] {
   // getDay(): 0=周日 … 1=周一。距下一个周一的天数（今天是周一则 +7）
   nextMonday.setDate(nextMonday.getDate() + ((8 - nextMonday.getDay()) % 7 || 7))
   return [
-    { label: '今天', date: toDateStr(today) },
-    { label: '明天', date: toDateStr(tomorrow) },
-    { label: '下周一', date: toDateStr(nextMonday) },
+    { labelKey: 'todo.quick.today', date: toDateStr(today) },
+    { labelKey: 'todo.quick.tomorrow', date: toDateStr(tomorrow) },
+    { labelKey: 'todo.quick.nextMonday', date: toDateStr(nextMonday) },
   ]
 }
 
-const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 export function AddTodoModal({
   open,
@@ -82,6 +82,7 @@ export function AddTodoModal({
     [todos, reqId],
   )
 
+  const { t, fmt, weekdays } = useI18n()
   const quick = useMemo(quickDates, [])
 
   // 绿点 = 该需求已排待办的日期（弹层里辅助避开重复日）
@@ -89,10 +90,10 @@ export function AddTodoModal({
 
   const todayStr = toDateStr(new Date())
   const dateChipLabel = (() => {
-    if (!date) return '选择日期'
-    if (date === todayStr) return '今天'
+    if (!date) return t('todo.pickDate')
+    if (date === todayStr) return t('todo.quick.today')
     const d = new Date(date + 'T00:00:00')
-    return `${format(d, 'M月d日')} · ${WEEKDAY_LABELS[d.getDay()]}`
+    return `${fmt(d, 'monthDay')} · ${weekdays[d.getDay()]}`
   })()
 
   const trimmed = content.trim()
@@ -108,12 +109,12 @@ export function AddTodoModal({
   if (!requirement) return null
 
   return (
-    <Modal open={open} onClose={onClose} title="添加待办" width="max-w-md">
+    <Modal open={open} onClose={onClose} title={t('todo.modal.title')} width="max-w-md">
       <form onSubmit={submit} className="space-y-4">
         {/* 关联需求 */}
         <div>
           <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
-            关联需求
+            {t('todo.modal.linkedReq')}
           </label>
           <div
             className="truncate rounded-lg px-3 py-2 text-sm"
@@ -129,12 +130,12 @@ export function AddTodoModal({
           <div className="wb-hint-box">
             <span aria-hidden="true">ⓘ</span>
             <span>
-              该需求已有 {existing.length} 条关联待办：
-              {existing.map((t, i) => (
-                <span key={t.id}>
+              {t('todo.modal.existing', { n: existing.length })}
+              {existing.map((todo, i) => (
+                <span key={todo.id}>
                   {i > 0 && ' · '}
-                  <span className="tabular-nums">{fmtDateShort(t.date)}</span>
-                  {t.done && '（已完成）'}
+                  <span className="tabular-nums">{fmtDateShort(todo.date)}</span>
+                  {todo.done && t('todo.modal.doneTag')}
                 </span>
               ))}
             </span>
@@ -148,14 +149,14 @@ export function AddTodoModal({
             className="mb-1.5 block text-xs font-medium"
             style={{ color: 'var(--wb-ink-2)' }}
           >
-            待办内容
+            {t('todo.modal.content')}
           </label>
           <input
             id="add-todo-content"
             className="wb-input"
             value={content}
             autoFocus
-            placeholder="待办内容"
+            placeholder={t('todo.modal.contentPlaceholder')}
             onChange={(e) => setContent(e.target.value)}
           />
         </div>
@@ -163,7 +164,7 @@ export function AddTodoModal({
         {/* 日期：统一日期 chip + 月历弹层（替代原生 date input，暗色主题不再白底脱节） */}
         <div>
           <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
-            日期
+            {t('todo.modal.date')}
           </label>
           <div ref={dateWrapRef} style={{ position: 'relative' }}>
             <button
@@ -196,18 +197,18 @@ export function AddTodoModal({
           <div className="mt-2 flex gap-1.5">
             {quick.map((q) => (
               <button
-                key={q.label}
+                key={q.labelKey}
                 type="button"
                 className={`wb-prio-btn ${date === q.date ? 'active' : ''}`}
                 onClick={() => setDate(q.date)}
               >
-                {q.label}
+                {t(q.labelKey)}
               </button>
             ))}
           </div>
           {dateTaken && (
             <p className="mt-2 text-xs" style={{ color: 'var(--wb-danger)' }} role="alert">
-              该日期已有此需求的待办，换个日期或直接去待办列表修改
+              {t('todo.modal.dateTaken')}
             </p>
           )}
         </div>
@@ -215,9 +216,9 @@ export function AddTodoModal({
         {/* 优先级 */}
         <div>
           <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--wb-ink-2)' }}>
-            优先级
+            {t('todo.modal.priority')}
           </label>
-          <div className="wb-prio-group" role="radiogroup" aria-label="优先级">
+          <div className="wb-prio-group" role="radiogroup" aria-label={t('todo.modal.priority')}>
             {PRIORITIES.map((p) => (
               <button
                 key={p}
@@ -237,10 +238,10 @@ export function AddTodoModal({
         {/* 操作 */}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className="wb-btn-ghost" onClick={onClose}>
-            取消
+            {t('common.cancel')}
           </button>
           <button type="submit" className="wb-btn-primary" disabled={!canSubmit}>
-            添加
+            {t('todo.modal.add')}
           </button>
         </div>
       </form>
@@ -272,13 +273,15 @@ export function AddTodoIconButton({
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void
   className?: string
 }) {
+  const { t } = useI18n()
+  const label = count > 0 ? t('todo.modal.addWithCount', { n: count }) : t('todo.modal.addHint')
   return (
     <button
       type="button"
       onClick={onClick}
       className={className}
-      title={count > 0 ? `添加待办（已有 ${count} 条关联待办）` : '添加待办'}
-      aria-label={count > 0 ? `添加待办，已有 ${count} 条关联待办` : '添加待办'}
+      title={label}
+      aria-label={label}
     >
       <CalendarPlusIcon />
       {count > 0 && <span className="wb-icon-badge">{count > 9 ? '9+' : count}</span>}

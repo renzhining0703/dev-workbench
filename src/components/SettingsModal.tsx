@@ -5,6 +5,7 @@ import { ARCHIVE_MONTHS_RANGE } from '../lib/archive'
 import { SHORTCUTS, SHORTCUTS_FOOTNOTE } from '../lib/shortcuts'
 import { SettingsDisplayPanel } from './SettingsDisplayPanel'
 import { SettingsNotificationPanel } from './SettingsNotificationPanel'
+import { useI18n, LANGS } from '../i18n'
 
 /**
  * 设置中心
@@ -70,7 +71,8 @@ const SECTIONS: { id: SectionId; label: string; icon: ReactNode }[] = [
 const ARCHIVE_PRESETS = [1, 3, 6, 12]
 
 function GeneralPanel() {
-  const { archiveMonths, setArchiveMonths } = useStore()
+  const { archiveMonths, setArchiveMonths, lang, setLang } = useStore()
+  const { t } = useI18n()
   // 输入框用字符串本地态：允许中途清空，提交时才 clamp
   const [input, setInput] = useState(String(archiveMonths))
 
@@ -88,6 +90,34 @@ function GeneralPanel() {
 
   return (
     <div className="space-y-6">
+      <section>
+        <div className="mb-2">
+          <h4 className="text-sm font-semibold" style={{ color: 'var(--wb-ink)' }}>
+            {t('lang.label')}
+          </h4>
+          <p className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--wb-ink-3)' }}>
+            {t('lang.hint')}
+          </p>
+        </div>
+        <div className="wb-set-card">
+          <div className="wb-set-row">
+            <div className="wb-pills shrink-0">
+              {LANGS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  className={`wb-pill ${lang === l ? 'active' : ''}`}
+                  onClick={() => setLang(l)}
+                  aria-pressed={lang === l}
+                >
+                  {t(l === 'zh' ? 'lang.zh' : 'lang.en')}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section>
         <div className="mb-2">
           <h4 className="text-sm font-semibold" style={{ color: 'var(--wb-ink)' }}>

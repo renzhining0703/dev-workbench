@@ -5,6 +5,7 @@ import { requirementModuleDisplay, requirementProjectDisplay } from '../lib/proj
 import { collectTodoReqIds, sortTodos } from '../lib/todos'
 import { TodoAddBar } from './TodoAddBar'
 import { TodoRow } from './TodoRow'
+import { useI18n } from '../i18n'
 
 /* ---------------- 今日上线提醒 ---------------- */
 
@@ -26,6 +27,7 @@ function markNotified(date: string) {
 
 /** 今日上线提醒：页面横幅 + 桌面通知（每日只提醒一次） */
 export function PublishReminder({ requirements }: { requirements: Requirement[] }) {
+  const { t } = useI18n()
   const today = toDateStr(new Date())
   const dueList = useMemo(
     () =>
@@ -47,8 +49,8 @@ export function PublishReminder({ requirements }: { requirements: Requirement[] 
     // 浏览器桌面通知（需用户授权）
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       for (const r of dueList) {
-        new Notification(`🔔 ${r.name} 今日上线`, {
-          body: `${requirementProjectDisplay(r) ? requirementProjectDisplay(r) + ' / ' : ''}${r.branch ? '分支 ' + r.branch + ' · ' : ''}${requirementModuleDisplay(r) ? '发布模块 ' + requirementModuleDisplay(r) : '全量发布'}`,
+        new Notification(t('todo.panel.notifyTitle', { name: r.name }), {
+          body: `${requirementProjectDisplay(r) ? requirementProjectDisplay(r) + ' / ' : ''}${r.branch ? t('todo.panel.branchPrefix') + r.branch + ' · ' : ''}${requirementModuleDisplay(r) ? requirementModuleDisplay(r) : t('req.module.fullPublish')}`,
           tag: `publish-${r.id}-${today}`,
         })
       }
@@ -66,7 +68,7 @@ export function PublishReminder({ requirements }: { requirements: Requirement[] 
         </svg>
       </span>
       <div>
-        <b>今日上线提醒 · {dueList.length} 条需求今日上线</b>
+        <b>{t('todo.panel.dueBanner', { n: dueList.length })}</b>
         <ul className="tags">
           {dueList.map((r) => (
             <li key={r.id}>
@@ -75,7 +77,7 @@ export function PublishReminder({ requirements }: { requirements: Requirement[] 
                 <span className="tag branch">{r.branch}</span>
               )}
               {requirementModuleDisplay(r) && (
-                <span className="tag">模块 {requirementModuleDisplay(r)}</span>
+                <span className="tag">{t('todo.panel.moduleTag', { module: requirementModuleDisplay(r) })}</span>
               )}
             </li>
           ))}
@@ -119,16 +121,16 @@ export function TodoPanel({
   const today = toDateStr(new Date())
 
   const todayTodos = useMemo(
-    () => sortTodos(todos.filter((t) => t.date === today)),
+    () => sortTodos(todos.filter((todo) => todo.date === today)),
     [todos, today],
   )
-  const doneCount = todayTodos.filter((t) => t.done).length
+  const doneCount = todayTodos.filter((todo) => todo.done).length
 
   // 昨日遗留：目标日期早于今天且未完成
   const overdueTodos = useMemo(
     () =>
       todos
-        .filter((t) => !t.done && t.date < today)
+        .filter((todo) => !todo.done && todo.date < today)
         .sort((a, b) => b.date.localeCompare(a.date)),
     [todos, today],
   )
@@ -137,7 +139,7 @@ export function TodoPanel({
   const futureTodos = useMemo(
     () =>
       todos
-        .filter((t) => !t.done && t.date > today)
+        .filter((todo) => !todo.done && todo.date > today)
         .sort((a, b) => a.date.localeCompare(b.date)),
     [todos, today],
   )
@@ -158,17 +160,18 @@ export function TodoPanel({
 
   // 已有待办的需求 id 集合：存在过任何关联待办（不限日期/完成状态）就算，
   // 卡片显示「✓ 已有待办」，避免重复生成（已完成的需求不需要再生成待办）
+  const { t } = useI18n()
   const addedTodoReqIds = useMemo(() => collectTodoReqIds(todos), [todos])
 
   // 有完成记录的日期集合（添加行日历弹层绿点）
   const doneDays = useMemo(() => {
     const s = new Set<string>()
-    for (const t of todos) {
-      if (!t.done) continue
+    for (const todo of todos) {
+      if (!todo.done) continue
       try {
-        s.add(t.completedAt ? toDateStr(new Date(t.completedAt)) : t.date)
+        s.add(todo.completedAt ? toDateStr(new Date(todo.completedAt)) : todo.date)
       } catch {
-        s.add(t.date)
+        s.add(todo.date)
       }
     }
     return s
@@ -179,7 +182,7 @@ export function TodoPanel({
       {/* 今日需求节点 */}
       <div className="wb-task-grid">
         <TaskCard
-          title="今日开始开发"
+          title={t('todo.panel.todayStart')}
           icon="code"
           color="brand"
           items={todayTasks.dev.map((r) => ({ id: r.id, name: r.name, project: requirementProjectDisplay(r) }))}
@@ -187,7 +190,7 @@ export function TodoPanel({
           onMakeTodo={(it) => onAddTodo(`开发：${it.name}`, today, { requirementId: it.id })}
         />
         <TaskCard
-          title="今日开发中"
+          title={t('todo.panel.todayDev')}
           icon="wrench"
           color="blue"
           items={todayTasks.developing.map((r) => ({ id: r.id, name: r.name, project: requirementProjectDisplay(r) }))}
@@ -195,7 +198,7 @@ export function TodoPanel({
           onMakeTodo={(it) => onAddTodo(`开发：${it.name}`, today, { requirementId: it.id })}
         />
         <TaskCard
-          title="今日上线"
+          title={t('todo.panel.todayRelease')}
           icon="rocket"
           color="accent"
           items={todayTasks.publish.map((r) => ({ id: r.id, name: r.name, project: requirementProjectDisplay(r) }))}
@@ -208,7 +211,7 @@ export function TodoPanel({
       {/* 待办列表 */}
       <div className="wb-card">
         <div className="wb-card-head">
-          <div className="wb-card-title">今日待办</div>
+          <div className="wb-card-title">{t('todo.panel.todayTodos')}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {onViewAll && (
               <button
@@ -216,11 +219,11 @@ export function TodoPanel({
                 style={{ padding: '5px 10px', fontSize: 12 }}
                 onClick={onViewAll}
               >
-                查看全部 →
+                {t('todo.panel.viewAll')} →
               </button>
             )}
             <span className="wb-card-hint">
-              {doneCount}/{todayTodos.length} 已完成
+              {t('todo.progress', { done: doneCount, total: todayTodos.length })}
             </span>
           </div>
         </div>
@@ -235,42 +238,42 @@ export function TodoPanel({
                 className="wb-overdue-head"
                 onClick={() => setOverdueOpen((v) => !v)}
               >
-                <span>📥 昨日遗留 {overdueTodos.length} 条</span>
-                <span style={{ fontSize: 11, opacity: 0.75 }}>{overdueOpen ? '收起' : '展开'}</span>
+                <span>📥 {t('todo.panel.overdue')} {overdueTodos.length}</span>
+                <span style={{ fontSize: 11, opacity: 0.75 }}>{overdueOpen ? t('todo.panel.collapse') : t('todo.panel.expand')}</span>
                 <span style={{ marginLeft: 'auto', fontSize: 10 }}>{overdueOpen ? '▲' : '▼'}</span>
               </button>
               {overdueOpen && (
                 <div className="wb-overdue-body">
-                  {overdueTodos.map((t) => (
-                    <div key={t.id} className="row">
+                  {overdueTodos.map((todo) => (
+                    <div key={todo.id} className="row">
                       <button
-                        onClick={() => onToggleTodo(t.id)}
+                        onClick={() => onToggleTodo(todo.id)}
                         className="wb-check"
                         style={{ borderColor: 'var(--wb-line-2)' }}
-                        aria-label="标记完成"
+                        aria-label={t('todo.panel.markDone')}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M20 6 9 17l-5-5" />
                         </svg>
                       </button>
-                      <span style={{ flex: 1, fontSize: 12.5, minWidth: 0 }} title={t.content}>
-                        {t.content}
+                      <span style={{ flex: 1, fontSize: 12.5, minWidth: 0 }} title={todo.content}>
+                        {todo.content}
                       </span>
-                      <span className="date">{t.date.slice(5)}</span>
+                      <span className="date">{todo.date.slice(5)}</span>
                       <button
                         style={{ border: 'none', background: 'transparent', color: 'var(--wb-ink-3)', fontSize: 11.5 }}
-                        onClick={() => onUpdateTodo(t.id, { date: today })}
+                        onClick={() => onUpdateTodo(todo.id, { date: today })}
                       >
-                        顺延
+                        {t('todo.panel.postpone')}
                       </button>
                     </div>
                   ))}
                   <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px 2px' }}>
                     <button
                       style={{ border: 'none', background: 'transparent', color: 'var(--wb-warn)', fontSize: 11.5 }}
-                      onClick={() => overdueTodos.forEach((t) => onUpdateTodo(t.id, { date: today }))}
+                      onClick={() => overdueTodos.forEach((todo) => onUpdateTodo(todo.id, { date: today }))}
                     >
-                      全部顺延到今天
+                      {t('todo.panel.postponeAll')}
                     </button>
                   </div>
                 </div>
@@ -280,18 +283,18 @@ export function TodoPanel({
 
           {todayTodos.length === 0 ? (
             <p className="wb-todo-empty">
-              今天暂无待办，享受专注的一天 ☕
+              {t('todo.empty.today')}
             </p>
           ) : (
             <ul className="wb-todo-list">
-              {todayTodos.map((t) => (
+              {todayTodos.map((todo) => (
                 <TodoRow
-                  key={t.id}
-                  todo={t}
+                  key={todo.id}
+                  todo={todo}
                   onToggle={onToggleTodo}
                   onUpdate={onUpdateTodo}
                   onRemove={onRemoveTodo}
-                  reqName={t.requirementId ? requirements.find((r) => r.id === t.requirementId)?.name : undefined}
+                  reqName={todo.requirementId ? requirements.find((r) => r.id === todo.requirementId)?.name : undefined}
                   onOpenRequirement={onOpenRequirement}
                   requirements={requirements}
                 />
@@ -306,22 +309,22 @@ export function TodoPanel({
                 className="wb-overdue-head"
                 onClick={() => setFutureOpen((v) => !v)}
               >
-                <span>📤 后续待办 {futureTodos.length} 条</span>
-                <span style={{ fontSize: 11, opacity: 0.75 }}>{futureOpen ? '收起' : '展开'}</span>
+                <span>📤 {t('todo.panel.future')} {futureTodos.length}</span>
+                <span style={{ fontSize: 11, opacity: 0.75 }}>{futureOpen ? t('todo.panel.collapse') : t('todo.panel.expand')}</span>
                 <span style={{ marginLeft: 'auto', fontSize: 10 }}>{futureOpen ? '▲' : '▼'}</span>
               </button>
               {futureOpen && (
                 <div className="wb-overdue-body">
-                  {futureTodos.map((t) => (
-                    <div key={t.id} className="row">
+                  {futureTodos.map((todo) => (
+                    <div key={todo.id} className="row">
                       <span
                         style={{ flex: 1, fontSize: 12.5, minWidth: 0 }}
-                        title={`${t.content}（目标日期 ${t.date}）`}
+                        title={`${todo.content} · ${todo.date}`}
                       >
-                        {t.content}
+                        {todo.content}
                       </span>
                       <span className="date" style={{ color: 'var(--wb-accent-600)' }}>
-                        已顺延到 {t.date.slice(5)}
+                        {t('todo.panel.postponedTo', { date: todo.date.slice(5) })}
                       </span>
                     </div>
                   ))}
@@ -359,6 +362,7 @@ function TaskCard({
   /** hover 出现「+ 待办」按钮，一键生成关联待办 */
   onMakeTodo?: (it: { id: string; name: string }) => void
 }) {
+  const { t } = useI18n()
   const bg = {
     brand: 'var(--wb-brand-500)',
     blue: 'var(--wb-blue)',
@@ -400,7 +404,7 @@ function TaskCard({
         </span>
       </div>
       {items.length === 0 && doneItems.length === 0 ? (
-        <p className="wb-task-empty">暂无</p>
+        <p className="wb-task-empty">{t('todo.panel.empty')}</p>
       ) : (
         <ul className="wb-task-list">
           {items.map((it) => (
@@ -413,16 +417,16 @@ function TaskCard({
                 )}
               </span>
               {onMakeTodo && todoPrefix && (addedReqIds?.has(it.id) ? (
-                <span className="wb-task-has" title="该需求已生成过待办，无需重复添加">
-                  ✓ 已有待办
+                <span className="wb-task-has" title={t('todo.panel.hasTodoHint')}>
+                  ✓ {t('todo.panel.hasTodo')}
                 </span>
               ) : (
                 <button
                   onClick={() => onMakeTodo(it)}
                   className="wb-task-add"
-                  title={`生成待办「${todoPrefix}${it.name}」`}
+                  title={t('todo.panel.makeTodoHint', { name: `${todoPrefix}${it.name}` })}
                 >
-                  + 待办
+                  + {t('todo.panel.makeTodo')}
                 </button>
               ))}
             </li>

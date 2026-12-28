@@ -10,13 +10,13 @@ import {
 } from 'date-fns'
 import type { Requirement, TodoItem } from '../types'
 import { toDateStr } from '../lib/utils'
+import { useI18n } from '../i18n'
 import { sortTodos } from '../lib/todos'
 import { TodoRow } from './TodoRow'
 import { TodoHeatmap } from './TodoHeatmap'
 import { TodoAddBar } from './TodoAddBar'
 import { CalendarGrid } from './CalendarGrid'
 
-const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 interface TodoViewProps {
   todos: TodoItem[]
@@ -85,6 +85,7 @@ export function TodoView({
   externalDate,
   onExternalDateConsumed,
 }: TodoViewProps) {
+  const { t, fmt, weekdays } = useI18n()
   const today = toDateStr(new Date())
   const [selected, setSelected] = useState(today)
   const [calOpen, setCalOpen] = useState(false)
@@ -126,11 +127,12 @@ export function TodoView({
   }
 
   const dateLabel = (() => {
-    const weekday = WEEKDAY_LABELS[selectedDate.getDay()]
-    if (selected === today) return `今天 · ${format(selectedDate, 'M月d日')} ${weekday}`
-    if (selected === toDateStr(addDays(new Date(), 1))) return `明天 · ${format(selectedDate, 'M月d日')}`
-    if (selected === toDateStr(subDays(new Date(), 1))) return `昨天 · ${format(selectedDate, 'M月d日')}`
-    return `${format(selectedDate, 'yyyy年M月d日')} ${weekday}`
+    const weekday = weekdays[selectedDate.getDay()]
+    const day = fmt(selectedDate, 'monthDay')
+    if (selected === today) return t('todo.date.today', { date: day })
+    if (selected === toDateStr(addDays(new Date(), 1))) return t('todo.date.tomorrow', { date: day })
+    if (selected === toDateStr(subDays(new Date(), 1))) return t('todo.date.yesterday', { date: day })
+    return t('todo.date.full', { date: fmt(selectedDate, 'longDate'), weekday })
   })()
 
   return (
@@ -139,8 +141,8 @@ export function TodoView({
       <div className="wb-page-head">
         <div>
           <div className="wb-eyebrow">Todos</div>
-          <h1 className="wb-page-title">待办 <em>日历</em></h1>
-          <p className="wb-page-sub">按日规划，完成即打卡；日历上的绿点表示当天有完成记录</p>
+          <h1 className="wb-page-title">{t('todo.page.titleHead')} <em>{t('todo.page.titleEm')}</em></h1>
+          <p className="wb-page-sub">{t('todo.page.sub')}</p>
         </div>
       </div>
 
@@ -148,18 +150,18 @@ export function TodoView({
       <div className="wb-todo-stats">
         <div className="wb-card wb-stat-mini">
           <div className="num num-brand">{stats.weekDone}</div>
-          <div className="lbl">本周完成（条）</div>
-          <div className="cap">本周累计</div>
+          <div className="lbl">{t('todo.stat.weekDone')}</div>
+          <div className="cap">{t('todo.stat.weekCap')}</div>
         </div>
         <div className="wb-card wb-stat-mini">
           <div className="num num-accent">{stats.streak}</div>
-          <div className="lbl">连续打卡（天）</div>
-          <div className="cap">今天已完成 · 延续中</div>
+          <div className="lbl">{t('todo.stat.streak')}</div>
+          <div className="cap">{t('todo.stat.streakCap')}</div>
         </div>
         <div className="wb-card wb-stat-mini">
           <div className="num num-ink">{stats.monthDone}</div>
-          <div className="lbl">本月完成（条）</div>
-          <div className="cap">{format(new Date(), 'M 月累计')}</div>
+          <div className="lbl">{t('todo.stat.monthDone')}</div>
+          <div className="cap">{t('todo.stat.monthCap', { month: fmt(new Date(), 'month') })}</div>
         </div>
       </div>
 
@@ -179,7 +181,7 @@ export function TodoView({
           <button
             className="wb-day-nav"
             onClick={() => goDay(-1)}
-            aria-label="前一天"
+            aria-label={t('todo.nav.prev')}
           >
             ◀
           </button>
@@ -214,7 +216,7 @@ export function TodoView({
           <button
             className="wb-day-nav"
             onClick={() => goDay(1)}
-            aria-label="后一天"
+            aria-label={t('todo.nav.next')}
           >
             ▶
           </button>
@@ -227,11 +229,11 @@ export function TodoView({
                 setCalOpen(false)
               }}
             >
-              回到今天
+              {t('todo.nav.today')}
             </button>
           )}
           <span className="wb-date-progress">
-            {doneCount}/{dayTodos.length} 已完成
+            {t('todo.progress', { done: doneCount, total: dayTodos.length })}
           </span>
         </div>
 
@@ -240,18 +242,18 @@ export function TodoView({
 
         {dayTodos.length === 0 ? (
           <p className="wb-todo-empty">
-            {selected === today ? '今天暂无待办，享受专注的一天 ☕' : '这一天没有待办记录'}
+            {selected === today ? t('todo.empty.today') : t('todo.empty.day')}
           </p>
         ) : (
           <ul className="wb-todo-list">
-            {dayTodos.map((t) => (
+            {dayTodos.map((todo) => (
               <TodoRow
-                key={t.id}
-                todo={t}
+                key={todo.id}
+                todo={todo}
                 onToggle={onToggleTodo}
                 onUpdate={onUpdateTodo}
                 onRemove={onRemoveTodo}
-                reqName={t.requirementId ? requirements.find((r) => r.id === t.requirementId)?.name : undefined}
+                reqName={todo.requirementId ? requirements.find((r) => r.id === todo.requirementId)?.name : undefined}
                 onOpenRequirement={onOpenRequirement}
                 requirements={requirements}
               />

@@ -109,12 +109,14 @@ export function buildStatusHistory(
 export function visibleStatusOptions(
   visible: VisibleStatuses,
   include?: RequirementStatus,
+  /** 可选：自定义显示名（i18n 用）；缺省用中文 label */
+  labelOf?: (s: RequirementStatus) => string,
 ): StatusOption[] {
   const out: StatusOption[] = []
   for (const s of STATUS_FLOW) {
     if (!isStatusVisible(visible, s) && s !== include) continue
     const m = statusMeta(s)
-    out.push({ value: s, label: m.label, dot: m.dot, color: m.color })
+    out.push({ value: s, label: labelOf ? labelOf(s) : m.label, dot: m.dot, color: m.color })
   }
   return out
 }

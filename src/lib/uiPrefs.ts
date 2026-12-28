@@ -14,6 +14,7 @@
 import { mergeFieldOrder, mergeVisibleFields, type RequirementFieldKey, type VisibleFields } from './fields'
 import { mergeVisibleStatuses, type VisibleStatuses } from './statuses'
 import { mergeUiRole, type UiRole } from './rolePresets'
+import type { Lang } from '../i18n/types'
 
 export interface UiPrefs {
   /** 偏好最后变更时间（ISO）——跨设备 LWW 判定用 */
@@ -22,6 +23,13 @@ export interface UiPrefs {
   visibleFields: VisibleFields
   visibleStatuses: VisibleStatuses
   fieldOrder: RequirementFieldKey[]
+  /** 界面语言（缺省 zh）：随偏好同步，换设备保持同一语言 */
+  lang: Lang
+}
+
+/** 任意来源的语言值 → 合法 Lang（非法/缺失回退 zh） */
+function mergeLang(raw: unknown): Lang {
+  return raw === 'en' ? 'en' : 'zh'
 }
 
 const TS_STORAGE_KEY = 'dev-workbench:ui-prefs-ts'
@@ -57,6 +65,7 @@ export function mergeUiPrefs(raw: unknown): UiPrefs | null {
     visibleFields: mergeVisibleFields(src.visibleFields),
     visibleStatuses: mergeVisibleStatuses(src.visibleStatuses),
     fieldOrder: mergeFieldOrder(src.fieldOrder),
+    lang: mergeLang(src.lang),
   }
 }
 

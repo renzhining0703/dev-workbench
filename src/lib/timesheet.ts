@@ -13,6 +13,8 @@
  *  - 手动指定归属 / 休假 / 改时数 / 手动条目走 overrides（仅 localStorage，不进同步协议）
  *  - 手动模式（autoDerive=false，UI 开关控制）：不跑待办/区间/智能推导，每天由用户自己添加
  *    条目（一天多条、各带时长、可关联需求或自由文本）；手动条目日不受时点限制
+ *  - 周末/法定节假日加班：overtime 标记（半天 4h / 一天 8h 额度）+ 手动条目，结构同手动条目日；
+ *    只在 weekend/holiday 生效，不受 autoDerive 影响；不加班不推导、不进空白提醒
  *  - 永不出现「杂项」：仅当连一个可选需求都没有时才兜底「未关联待办」
  */
 import { format, parseISO } from 'date-fns'
@@ -30,8 +32,8 @@ export interface TimesheetEntry {
   project?: string
   /** 关联需求 id（兜底行/休假无） */
   reqId?: string
-  /** 来源：todo=完成待办推导 / range=开发区间推导 / manual=手动指定 / rest=休假 */
-  source: 'todo' | 'range' | 'manual' | 'rest'
+  /** 来源：todo=完成待办推导 / range=开发区间推导 / manual=手动指定 / rest=休假 / overtime=加班 */
+  source: 'todo' | 'range' | 'manual' | 'rest' | 'overtime'
   hours: number
 }
 
@@ -45,8 +47,31 @@ export interface TimesheetDay {
   smart?: boolean
 }
 
+/** 汇总行类型：work=工作行（需求行或手工事项）/ rest=休假行 / unlinked=未关联待办兜底行 */
+export type TimesheetRowKind = 'work' | 'rest' | 'unlinked'
+
+/** 休假行的固定 label（数据/导出口径，不随界面语言变化） */
+export const REST_LABEL = '休假'
+/** 未关联待办兜底行的固定 label */
+export const UNLINKED_LABEL = '未关联待办'
+
+/** 由条目派生汇总行的稳定身份（id + 类型），避免逻辑依赖显示文案 */
+function rowIdentityOf(e: TimesheetEntry): { id: string; kind: TimesheetRowKind } {
+  if (e.source === 'rest' || e.label === REST_LABEL) return { id: 'rest', kind: 'rest' }
+  if (!e.reqId && e.label === UNLINKED_LABEL) return { id: 'unlinked', kind: 'unlinked' }
+  return { id: e.reqId ? `req:${e.reqId}` : `label:${e.label}`, kind: 'work' }
+}
+
 /** 汇总行：某「需求（项目）」整月的每日工时 */
 export interface TimesheetRow {
+  /**
+   * 稳定行标识：作 React key 与跨语言逻辑判断依据。
+   * 不随显示文案变化 —— 即便未来把「休假」翻成 Vacation，逻辑仍认 id/kind。
+   */
+  id: string
+  /** 行类型：休假/未关联兜底行不要靠 label 文本判断 */
+  kind: TimesheetRowKind
+  /** 显示/导出用名称：需求行=需求名，休假行=『休假』，兜底行=『未关联待办』 */
   label: string
   project?: string
   reqId?: string
@@ -71,6 +96,8 @@ export interface TimesheetOverrides {
   manualEntriesBeforeHalf?: Record<string, ManualEntry[]>
   /** 行级工时code覆盖（行名 → code）：无关联需求的手工行选 code 存这里（当月有效） */
   rowCodes?: Record<string, string>
+  /** 周末/法定节假日加班（date → 标记 + 条目），仅 weekend/holiday 生效 */
+  overtime?: Record<string, OvertimeDay>
 }
 
 /** 手动条目：关联需求（reqId）或自由文本事项（label），hours 用户自定 */
@@ -80,6 +107,12 @@ export interface ManualEntry {
   hours: number
 }
 
+/** 周末/法定节假日加班日：半天=4h 额度 / 一天=8h 额度；entries 为加班事项（同手动条目） */
+export interface OvertimeDay {
+  mode: 'half' | 'full'
+  entries: ManualEntry[]
+}
+
 export const EMPTY_OVERRIDES: TimesheetOverrides = {
   vacation: {},
   vacationHalf: {},
@@ -87,6 +120,7 @@ export const EMPTY_OVERRIDES: TimesheetOverrides = {
   attributions: {},
   manualEntries: {},
   manualEntriesBeforeHalf: {},
+  overtime: {},
 }
 
 /** 本地时区 yyyy-MM-dd（completedAt 是完整 ISO，需归日避免 UTC 偏移） */
@@ -209,6 +243,7 @@ function launchDateOf(r: Requirement): string | null {
  * overrides.attributions 指定归属后当天工时全归该需求（优先级最高）。
  * overrides.hours 仅在同名条目已存在时生效（改时数），不凭空造条目。
  * overrides.manualEntries 存在时当天只用手动条目（不受时点限制），跳过一切自动推导。
+ * overrides.overtime 存在时周末/法定节假日按加班条目产出（source=overtime），不受 autoDerive 影响。
  * autoDerive=false（手动模式）时全天不跑待办/区间/智能推导，只认手动条目/归属指定/休假。
  * today 缺省取本地当天；区间/智能推导只对今天以前的日期生效，已上线需求不参与上线后的推导。
  */
@@ -269,7 +304,26 @@ export function buildMonthTimesheet(
     const isVacFull = !!overrides.vacation[date]
     const isVacHalf = !isVacFull && !!overrides.vacationHalf[date]
     const manualList = overrides.manualEntries?.[date]
-    if (manualList && manualList.length > 0 && !isVacFull) {
+    const isWorkdayKind = dayType === 'workday' || dayType === 'makeup'
+    // 加班标记只在周末/法定节假日生效（调休上班日按正常工作日走）
+    const ot = !isWorkdayKind ? overrides.overtime?.[date] : undefined
+    if (isVacFull) {
+      // 休全天：8h 全归休假，覆盖一切工作条目
+      entries.push({ label: REST_LABEL, source: 'rest', hours: 8 })
+    } else if (ot) {
+      // 周末/法定节假日加班：只认加班条目（时长以存储值为准，半天/一天的额度改写在 UI 切换时完成）
+      for (const m of ot.entries) {
+        const req = m.reqId ? reqMap.get(m.reqId) : undefined
+        if (!req && !m.label.trim()) continue
+        entries.push({
+          label: req ? req.name : m.label,
+          reqId: req?.id,
+          project: req?.projects?.[0]?.project,
+          source: 'overtime',
+          hours: m.hours,
+        })
+      }
+    } else if (manualList && manualList.length > 0) {
       // 手动条目日：只用手动条目（时长以存储值为准，半休压缩在 UI 切换休假时改写），跳过一切自动推导
       for (const m of manualList) {
         const req = m.reqId ? reqMap.get(m.reqId) : undefined
@@ -283,11 +337,8 @@ export function buildMonthTimesheet(
           hours: m.hours,
         })
       }
-      if (isVacHalf) entries.push({ label: '休假', source: 'rest', hours: 4 })
-    } else if (isVacFull) {
-      // 休全天：8h 全归休假，覆盖一切工作条目
-      entries.push({ label: '休假', source: 'rest', hours: 8 })
-    } else if (dayType === 'workday' || dayType === 'makeup') {
+      if (isVacHalf) entries.push({ label: REST_LABEL, source: 'rest', hours: 4 })
+    } else if (isWorkdayKind) {
       const workHours = isVacHalf ? 4 : 8
       // 手动指定归属优先级最高：当天工时全归该需求（可给空白日补记）
       const attrId = overrides.attributions?.[date]
@@ -341,10 +392,10 @@ export function buildMonthTimesheet(
           items.forEach((it, i) => entries.push({ ...it, source: fromTodos ? 'todo' : 'range', hours: hours[i] }))
         }
       }
-      if (isVacHalf) entries.push({ label: '休假', source: 'rest', hours: 4 })
+      if (isVacHalf) entries.push({ label: REST_LABEL, source: 'rest', hours: 4 })
     } else if (isVacHalf) {
       // 周末/节假日标记半天休假：仅记 4h（不参与自动推导）
-      entries.push({ label: '休假', source: 'rest', hours: 4 })
+      entries.push({ label: REST_LABEL, source: 'rest', hours: 4 })
     }
     // 手动改时数覆盖（仅同名条目已存在时生效）
     for (const e of entries) {
@@ -354,19 +405,30 @@ export function buildMonthTimesheet(
     return smart ? { date, dayType, holidayName, entries, smart } : { date, dayType, holidayName, entries }
   })
 
-  // 汇总行：按 label 聚合，合计降序；休假最后
+  // 汇总行：按 label 聚合（既有口径不变），合计降序；休假最后
+  // id/kind 在首次遇到该 label 的条目时派生，之后逻辑判断一律认 id/kind，不看 label 文本
   const rowMap = new Map<string, TimesheetRow>()
   for (const day of days) {
     for (const e of day.entries) {
       if (e.hours <= 0) continue
-      const row = rowMap.get(e.label) ?? { label: e.label, project: e.project, reqId: e.reqId, perDay: {}, total: 0 }
+      const row =
+        rowMap.get(e.label) ??
+        {
+          ...rowIdentityOf(e),
+          label: e.label,
+          project: e.project,
+          reqId: e.reqId,
+          perDay: {},
+          total: 0,
+        }
       row.perDay[day.date] = (row.perDay[day.date] ?? 0) + e.hours
       row.total = Math.round((row.total + e.hours) * 10) / 10
       rowMap.set(e.label, row)
     }
   }
   const rows = [...rowMap.values()].sort((a, b) => {
-    const rank = (r: TimesheetRow) => (r.label === '休假' ? 1 : 0)
+    // 休假行恒排最后；同组内按合计降序
+    const rank = (r: TimesheetRow) => (r.kind === 'rest' ? 1 : 0)
     if (rank(a) !== rank(b)) return rank(a) - rank(b)
     return b.total - a.total
   })
@@ -426,7 +488,7 @@ export function findRowRequirement(row: TimesheetRow, requirements: Requirement[
 
 /** 解析行的工时code：休假固定 > 需求绑定（reqId/行名匹配）> 行级覆盖（无需求手工行）> 空串 */
 export function resolveRowTimesheetCode(row: TimesheetRow, requirements: Requirement[], rowCodes: Record<string, string> = {}): string {
-  if (row.label === '休假') return VACATION_CODE
+  if (row.kind === 'rest') return VACATION_CODE
   return findRowRequirement(row, requirements)?.timesheetCode ?? rowCodes[row.label] ?? ''
 }
 
@@ -444,9 +506,9 @@ export function toInfoTsv(
 ): string {
   const lines: string[] = []
   for (const r of rows) {
-    const isRest = r.label === '休假'
+    const isRest = r.kind === 'rest'
     const code = resolveCode(r)
-    const cells = [r.label, code, isRest ? '休假' : projectTypeOf(code, userCodes) ?? '', '', '']
+    const cells = [r.label, code, isRest ? REST_LABEL : projectTypeOf(code, userCodes) ?? '', '', '']
     lines.push(cells.join('\t'))
   }
   return lines.join('\n')
@@ -479,6 +541,7 @@ export function loadOverrides(monthKey: string): TimesheetOverrides {
       manualEntries: parsed.manualEntries ?? {},
       manualEntriesBeforeHalf: parsed.manualEntriesBeforeHalf ?? {},
       rowCodes: parsed.rowCodes ?? {},
+      overtime: parsed.overtime ?? {},
     }
   } catch {
     return EMPTY_OVERRIDES

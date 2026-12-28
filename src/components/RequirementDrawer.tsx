@@ -14,6 +14,7 @@ import { isStatusVisible, visibleStatusOptions } from '../lib/statuses'
 import { useStore } from '../store/StoreContext'
 import { setAiFocusRequirement } from '../lib/aiFocus'
 import { ProjectPublishedChip } from './ui'
+import { useI18n, statusKey, type I18nKey } from '../i18n'
 import { Select } from './Select'
 
 interface Props {
@@ -29,13 +30,13 @@ interface Props {
   todoCount?: number
 }
 
-/** 时间线展示顺序 */
-const TIMELINE: { key: TimeFieldKey; label: string }[] = [
-  { key: 'createdAt', label: '创建时间' },
-  { key: 'devStartTime', label: '开始时间' },
-  { key: 'devEndTime', label: '完成时间' },
-  { key: 'testTime', label: '提测时间' },
-  { key: 'publishTime', label: '上线时间' },
+/** 时间线展示顺序（显示名走 i18n） */
+const TIMELINE: { key: TimeFieldKey; labelKey: I18nKey }[] = [
+  { key: 'createdAt', labelKey: 'field.createdAt' },
+  { key: 'devStartTime', labelKey: 'field.devStartTime' },
+  { key: 'devEndTime', labelKey: 'field.devEndTime' },
+  { key: 'testTime', labelKey: 'field.testTime' },
+  { key: 'publishTime', labelKey: 'field.publishTime' },
 ]
 
 /** 区块标题（NOVA 风格小字标签） */
@@ -56,6 +57,7 @@ export function RequirementDrawer({
   onAddTodo,
   todoCount = 0,
 }: Props) {
+  const { t } = useI18n()
   const { visibleFields, visibleStatuses } = useStore()
   const [copiedField, setCopiedField] = useState<string | null>(null)
 
@@ -122,7 +124,7 @@ export function RequirementDrawer({
                 </span>
                 {isVisible(visibleFields, 'createdAt') && (
                   <span className="text-xs" style={{ color: 'var(--wb-ink-3)' }}>
-                    创建于 {fmtDate(r.createdAt)}
+                    {t('req.drawer.createdAt', { date: fmtDate(r.createdAt) })}
                   </span>
                 )}
               </div>
@@ -131,7 +133,7 @@ export function RequirementDrawer({
               onClick={onClose}
               className="shrink-0 rounded-lg p-1.5 transition"
               style={{ color: 'var(--wb-ink-3)' }}
-              aria-label="关闭"
+              aria-label={t('req.drawer.close')}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <path d="M18 6 6 18M6 6l12 12" />
@@ -145,11 +147,11 @@ export function RequirementDrawer({
           {/* 状态切换 */}
           {isVisible(visibleFields, 'status') && (
             <div>
-              <FieldLabel>状态</FieldLabel>
+              <FieldLabel>{t('req.drawer.status')}</FieldLabel>
               <Select
                 value={r.status}
                 onChange={(s) => onStatusChange(r.id, s)}
-                options={visibleStatusOptions(visibleStatuses, r.status)}
+                options={visibleStatusOptions(visibleStatuses, r.status, (sv) => t(statusKey(sv)))}
               />
             </div>
           )}
@@ -158,11 +160,11 @@ export function RequirementDrawer({
           {(isVisible(visibleFields, 'project') || isVisible(visibleFields, 'branch') || isVisible(visibleFields, 'module')) && (
             <div className="space-y-3">
               {isVisible(visibleFields, 'project') && (
-                <DrawerField label="所属项目" value={requirementProjectDisplay(r)} />
+                <DrawerField label={t('req.drawer.projects')} value={requirementProjectDisplay(r)} />
               )}
               {isVisible(visibleFields, 'branch') && (
                 <DrawerField
-                  label="代码分支"
+                  label={t('req.drawer.branch')}
                   value={r.branch}
                   copyable
                   copied={copiedField === 'branch'}
@@ -171,7 +173,7 @@ export function RequirementDrawer({
               )}
               {isVisible(visibleFields, 'module') && (
                 <DrawerField
-                  label="发布模块"
+                  label={t('req.drawer.module')}
                   value={requirementModuleDisplay(r)}
                   copyable
                   copied={copiedField === 'module'}
@@ -184,7 +186,7 @@ export function RequirementDrawer({
           {/* 各项目上线状态：多项目分批上线时逐项标记（单项目时上方字段已足够，不再重复） */}
           {projectItems.length > 1 && (
             <div>
-              <FieldLabel>各项目上线状态</FieldLabel>
+              <FieldLabel>{t('req.drawer.publishStatus')}</FieldLabel>
               <div className="space-y-1.5">
                 {projectItems.map(({ project, module, publishedAt }) => (
                   <div key={project} className="flex items-center gap-2">
@@ -213,13 +215,14 @@ export function RequirementDrawer({
           {/* 时间线 */}
           {visibleTimeline.length > 0 && (
           <div>
-            <FieldLabel>时间线</FieldLabel>
+            <FieldLabel>{t('req.drawer.timeline')}</FieldLabel>
             <div className="relative space-y-3 pl-4">
               <div
                 className="absolute bottom-2 left-[5px] top-2 w-px"
                 style={{ background: 'var(--wb-line)' }}
               />
-              {visibleTimeline.map(({ key, label }) => {
+              {visibleTimeline.map(({ key, labelKey }) => {
+                const label = t(labelKey)
                 const iso = r[key] as string | null
                 const date = fmtDate(iso)
                 const today = isDateToday(iso)
@@ -248,7 +251,7 @@ export function RequirementDrawer({
                           className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-semibold"
                           style={{ background: 'var(--wb-danger-soft)', color: 'var(--wb-danger)' }}
                         >
-                          今日
+                          {t('req.drawer.today')}
                         </span>
                       )}
                     </span>
@@ -262,7 +265,7 @@ export function RequirementDrawer({
           {/* 备注 */}
           {isVisible(visibleFields, 'remark') && r.remark && (
             <div>
-              <FieldLabel>备注</FieldLabel>
+              <FieldLabel>{t('req.drawer.remark')}</FieldLabel>
               <div
                 className="whitespace-pre-wrap rounded-lg border p-3 text-sm"
                 style={{ borderColor: 'var(--wb-line)', background: 'var(--wb-surface-2)', color: 'var(--wb-ink-2)' }}
@@ -274,7 +277,7 @@ export function RequirementDrawer({
 
           {/* 状态流转 */}
           <div>
-            <FieldLabel>状态流转</FieldLabel>
+            <FieldLabel>{t('req.drawer.statusFlow')}</FieldLabel>
             <div className="flex flex-wrap items-center gap-1">
               {visibleFlow.map((s, i) => {
                 const active = s === r.status
@@ -316,7 +319,7 @@ export function RequirementDrawer({
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
             </svg>
-            编辑需求
+            {t('req.drawer.edit')}
           </button>
           {onAddTodo && (
             <button
@@ -329,7 +332,7 @@ export function RequirementDrawer({
                 <path d="M16 2v4M8 2v4M3 10h18" />
                 <path d="M18 15v6M15 18h6" />
               </svg>
-              添加待办{todoCount > 0 ? `（已有 ${todoCount} 条）` : ''}
+              {t('req.drawer.addTodo')}{todoCount > 0 ? t('req.drawer.addTodoCount', { n: todoCount }) : ''}
             </button>
           )}
         </div>
@@ -352,6 +355,7 @@ function DrawerField({
   copied?: boolean
   onCopy?: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="shrink-0 text-xs" style={{ color: 'var(--wb-ink-3)' }}>{label}</span>
@@ -364,7 +368,7 @@ function DrawerField({
             onClick={onCopy}
             className="shrink-0 rounded p-1 transition"
             style={{ color: copied ? 'var(--wb-success)' : 'var(--wb-ink-3)' }}
-            title={copied ? '已复制' : '点击复制'}
+            title={copied ? t('req.drawer.copied') : t('req.drawer.copy')}
           >
             {copied ? (
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
