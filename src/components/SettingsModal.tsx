@@ -5,6 +5,7 @@ import { ARCHIVE_MONTHS_RANGE } from '../lib/archive'
 import { SHORTCUTS, SHORTCUTS_FOOTNOTE } from '../lib/shortcuts'
 import { SettingsDisplayPanel } from './SettingsDisplayPanel'
 import { SettingsNotificationPanel } from './SettingsNotificationPanel'
+import { Segmented } from './Segmented'
 import { useI18n, LANGS } from '../i18n'
 
 /**
@@ -101,7 +102,7 @@ function GeneralPanel() {
         </div>
         <div className="wb-set-card">
           <div className="wb-set-row">
-            <div className="wb-pills shrink-0">
+            <Segmented className="wb-pills shrink-0">
               {LANGS.map((l) => (
                 <button
                   key={l}
@@ -113,7 +114,7 @@ function GeneralPanel() {
                   {t(l === 'zh' ? 'lang.zh' : 'lang.en')}
                 </button>
               ))}
-            </div>
+            </Segmented>
           </div>
         </div>
       </section>
@@ -166,7 +167,7 @@ function GeneralPanel() {
                 常用档位
               </p>
             </div>
-            <div className="wb-pills shrink-0">
+            <Segmented className="wb-pills shrink-0">
               {ARCHIVE_PRESETS.filter(
                 (m) => m >= ARCHIVE_MONTHS_RANGE.min && m <= ARCHIVE_MONTHS_RANGE.max,
               ).map((m) => (
@@ -179,7 +180,7 @@ function GeneralPanel() {
                   {m} 个月
                 </button>
               ))}
-            </div>
+            </Segmented>
           </div>
         </div>
         <p className="mt-2 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
@@ -271,8 +272,9 @@ export function SettingsModal({ open, onClose, defaultSection = 'general' }: Pro
   return (
     <Modal open={open} onClose={onClose} title="设置" width="max-w-3xl" flush>
       <div className="flex h-[68vh] max-h-[600px] min-h-[340px] flex-col sm:flex-row">
-        <nav
-          className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-44 sm:flex-col sm:overflow-visible sm:border-b-0 sm:border-r sm:p-2.5"
+        <Segmented
+          as="nav"
+          className="wb-set-nav flex shrink-0 gap-1 overflow-x-auto border-b p-2 sm:w-44 sm:flex-col sm:overflow-visible sm:border-b-0 sm:border-r sm:p-2.5"
           style={{ borderColor: 'var(--wb-line)' }}
           aria-label="设置分类"
         >
@@ -301,7 +303,7 @@ export function SettingsModal({ open, onClose, defaultSection = 'general' }: Pro
               {s.label}
             </button>
           ))}
-        </nav>
+        </Segmented>
 
         {/* min-h-0 必须保留：否则 flex 子项不会收缩，内部 overflow-y-auto 失效 */}
         <div className="min-h-0 flex-1 overflow-y-auto p-5">

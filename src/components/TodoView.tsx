@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect } from 'react'
+import { Fragment, useMemo, useRef, useState, useEffect } from 'react'
 import {
   addDays,
   format,
@@ -91,6 +91,16 @@ export function TodoView({
   const [calOpen, setCalOpen] = useState(false)
   const [calMonth, setCalMonth] = useState(() => startOfMonth(new Date()))
   const calRef = useRef<HTMLDivElement>(null)
+  // 退出中的行快照：删除后继续渲染 260ms，等 CSS 收起动画播完再卸载
+  const [ghosts, setGhosts] = useState<{ key: number; todo: TodoItem; index: number }[]>([])
+  const timers = useRef<number[]>([])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  // 切换日期：清空退出中的行，避免跨日期残留
+  useEffect(() => {
+    setGhosts([])
+  }, [selected])
 
   // 外部跳转日期（命令面板搜索待办）：选中该日期后回调清空，避免重复触发
   useEffect(() => {
@@ -120,6 +130,14 @@ export function TodoView({
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [calOpen])
+
+  const removeWithGhost = (todo: TodoItem, index: number) => {
+    const key = Date.now() + Math.random()
+    setGhosts((g) => [...g, { key, todo, index }])
+    const t = window.setTimeout(() => setGhosts((g) => g.filter((x) => x.key !== key)), 260)
+    timers.current.push(t)
+    onRemoveTodo(todo.id)
+  }
 
   const goDay = (offset: number) => {
     setSelected(toDateStr(addDays(selectedDate, offset)))
@@ -240,23 +258,43 @@ export function TodoView({
         {/* 统一添加行：chip = 提交目标（默认跟随选中日，可在 chip 弹层改目标，列表不跟着跳） */}
         <TodoAddBar defaultDate={selected} syncDate={selected} dots={dotDays} onSubmit={(content, date) => onAddTodo(content, date)} />
 
-        {dayTodos.length === 0 ? (
+        {/* 删最后一行时列表变空：等退出中的行播完再显示空态 */}
+        {dayTodos.length === 0 && ghosts.length === 0 ? (
           <p className="wb-todo-empty">
             {selected === today ? t('todo.empty.today') : t('todo.empty.day')}
           </p>
         ) : (
           <ul className="wb-todo-list">
-            {dayTodos.map((todo) => (
-              <TodoRow
-                key={todo.id}
-                todo={todo}
-                onToggle={onToggleTodo}
-                onUpdate={onUpdateTodo}
-                onRemove={onRemoveTodo}
-                reqName={todo.requirementId ? requirements.find((r) => r.id === todo.requirementId)?.name : undefined}
-                onOpenRequirement={onOpenRequirement}
-                requirements={requirements}
-              />
+            {Array.from({ length: dayTodos.length + 1 }, (_, i) => (
+              <Fragment key={i}>
+                {ghosts
+                  .filter((g) => Math.min(g.index, dayTodos.length) === i)
+                  .map((g) => (
+                    <TodoRow
+                      key={`x-${g.key}`}
+                      exiting
+                      todo={g.todo}
+                      onToggle={() => {}}
+                      onUpdate={() => {}}
+                      onRemove={() => {}}
+                      reqName={g.todo.requirementId ? requirements.find((r) => r.id === g.todo.requirementId)?.name : undefined}
+                      onOpenRequirement={onOpenRequirement}
+                      requirements={requirements}
+                    />
+                  ))}
+                {dayTodos[i] && (
+                  <TodoRow
+                    key={dayTodos[i].id}
+                    todo={dayTodos[i]}
+                    onToggle={onToggleTodo}
+                    onUpdate={onUpdateTodo}
+                    onRemove={() => removeWithGhost(dayTodos[i], i)}
+                    reqName={dayTodos[i].requirementId ? requirements.find((r) => r.id === dayTodos[i].requirementId)?.name : undefined}
+                    onOpenRequirement={onOpenRequirement}
+                    requirements={requirements}
+                  />
+                )}
+              </Fragment>
             ))}
           </ul>
         )}

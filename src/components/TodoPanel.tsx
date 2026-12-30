@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { Requirement, TodoItem } from '../types'
 import { isDateToday, toDateStr } from '../lib/utils'
 import { requirementModuleDisplay, requirementProjectDisplay } from '../lib/projects'
@@ -118,6 +118,12 @@ export function TodoPanel({
 }: TodoProps) {
   const [overdueOpen, setOverdueOpen] = useState(false)
   const [futureOpen, setFutureOpen] = useState(true)
+  // 退出中的行快照：删除后继续渲染 260ms，等 CSS 收起动画播完再卸载
+  const [ghosts, setGhosts] = useState<{ key: number; todo: TodoItem; index: number }[]>([])
+  const timers = useRef<number[]>([])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
   const today = toDateStr(new Date())
 
   const todayTodos = useMemo(
@@ -176,6 +182,14 @@ export function TodoPanel({
     }
     return s
   }, [todos])
+
+  const removeWithGhost = (todo: TodoItem, index: number) => {
+    const key = Date.now() + Math.random()
+    setGhosts((g) => [...g, { key, todo, index }])
+    const t = window.setTimeout(() => setGhosts((g) => g.filter((x) => x.key !== key)), 260)
+    timers.current.push(t)
+    onRemoveTodo(todo.id)
+  }
 
   return (
     <div className="space-y-[18px]">
@@ -253,7 +267,7 @@ export function TodoPanel({
                         aria-label={t('todo.panel.markDone')}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M20 6 9 17l-5-5" />
+                          <path d="M20 6 9 17l-5-5" pathLength={1} />
                         </svg>
                       </button>
                       <span style={{ flex: 1, fontSize: 12.5, minWidth: 0 }} title={todo.content}>
@@ -281,23 +295,43 @@ export function TodoPanel({
             </div>
           )}
 
-          {todayTodos.length === 0 ? (
+          {/* 删最后一行时列表变空：等退出中的行播完再显示空态 */}
+          {todayTodos.length === 0 && ghosts.length === 0 ? (
             <p className="wb-todo-empty">
               {t('todo.empty.today')}
             </p>
           ) : (
             <ul className="wb-todo-list">
-              {todayTodos.map((todo) => (
-                <TodoRow
-                  key={todo.id}
-                  todo={todo}
-                  onToggle={onToggleTodo}
-                  onUpdate={onUpdateTodo}
-                  onRemove={onRemoveTodo}
-                  reqName={todo.requirementId ? requirements.find((r) => r.id === todo.requirementId)?.name : undefined}
-                  onOpenRequirement={onOpenRequirement}
-                  requirements={requirements}
-                />
+              {Array.from({ length: todayTodos.length + 1 }, (_, i) => (
+                <Fragment key={i}>
+                  {ghosts
+                    .filter((g) => Math.min(g.index, todayTodos.length) === i)
+                    .map((g) => (
+                      <TodoRow
+                        key={`x-${g.key}`}
+                        exiting
+                        todo={g.todo}
+                        onToggle={() => {}}
+                        onUpdate={() => {}}
+                        onRemove={() => {}}
+                        reqName={g.todo.requirementId ? requirements.find((r) => r.id === g.todo.requirementId)?.name : undefined}
+                        onOpenRequirement={onOpenRequirement}
+                        requirements={requirements}
+                      />
+                    ))}
+                  {todayTodos[i] && (
+                    <TodoRow
+                      key={todayTodos[i].id}
+                      todo={todayTodos[i]}
+                      onToggle={onToggleTodo}
+                      onUpdate={onUpdateTodo}
+                      onRemove={() => removeWithGhost(todayTodos[i], i)}
+                      reqName={todayTodos[i].requirementId ? requirements.find((r) => r.id === todayTodos[i].requirementId)?.name : undefined}
+                      onOpenRequirement={onOpenRequirement}
+                      requirements={requirements}
+                    />
+                  )}
+                </Fragment>
               ))}
             </ul>
           )}

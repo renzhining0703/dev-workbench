@@ -22,6 +22,7 @@ import {
 import { isStatusVisible, visibleStatusOptions } from '../lib/statuses'
 import { ConfirmDialog, EmptyState, ProjectPublishedDot, SkeletonRows } from './ui'
 import { WbSelect } from './WbSelect'
+import { Segmented } from './Segmented'
 import { RequirementDrawer } from './RequirementDrawer'
 import { AddTodoIconButton } from './AddTodoModal'
 import { canAddTodo } from '../lib/todos'
@@ -165,17 +166,10 @@ function TestDueBadge({ r }: { r: Requirement }) {
 
 /** 需求类型 tag：内联跟在需求名后面（仅工单/样式/bug/文案显示，常规需求不出） */
 function RequirementTypeBadge({ r }: { r: Requirement }) {
-  const t = r.type
-  if (!t || t === 'normal') return null
-  const meta = REQUIREMENT_TYPE_META[t]
-  return (
-    <span
-      className="wb-chip ml-1.5 whitespace-nowrap align-middle"
-      style={{ color: meta.color, background: 'var(--wb-brand-soft)', fontSize: '11px', padding: '0 6px' }}
-    >
-      {meta.label}
-    </span>
-  )
+  const type = r.type
+  if (!type || type === 'normal') return null
+  // 配色走 .wb-req-type.<type>（index.css），与状态 chip 同一族
+  return <span className={`wb-req-type ${type}`}>{REQUIREMENT_TYPE_META[type].label}</span>
 }
 
 /** 时间单元格：所有时间点合并为一列、一行内联展示（不换行）。
@@ -598,7 +592,7 @@ export function RequirementTable({
       <div className="wb-filter-bar">
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {/* 状态筛选：移动端 wrap 让所有按钮完整可见，桌面端不 wrap（单行展示全部可见状态） */}
-          <div className="wb-pills">
+          <Segmented className="wb-pills">
             {/* 全部（单独处理，避免与 RequirementStatus 类型混用） */}
             <button
               onClick={() => setStatusFilter('all')}
@@ -702,7 +696,7 @@ export function RequirementTable({
                   document.body,
                 )}
             </div>
-          </div>
+          </Segmented>
 
           {/* 搜索：与 pills 同排（240px，不再顶挤） */}
           <div className="wb-search shrink-0" style={{ width: 240 }}>
@@ -912,7 +906,8 @@ export function RequirementTable({
                 <thead>
                   <tr>
                     {selectMode && (
-                      <th className="w-10" style={{ textAlign: 'center' }}>
+                      /* 左右内边距收到 12px：勾选列实际宽度 = 16px 勾选框 + 24px = 40px（w-10），名称列的 left 按这个宽度对齐 */
+                      <th className="w-10 wb-sticky-left" style={{ textAlign: 'center', paddingLeft: 12, paddingRight: 12 }}>
                         <input
                           type="checkbox"
                           checked={allFilteredSelected}
@@ -923,7 +918,8 @@ export function RequirementTable({
                       </th>
                     )}
                     <th
-                      className="cursor-pointer select-none transition min-w-[240px]"
+                      className="cursor-pointer select-none transition min-w-[240px] wb-sticky-left"
+                      style={{ left: selectMode ? '2.5rem' : 0 }}
                       onClick={() => toggleSort('name')}
                     >
                       <span className="inline-flex items-center gap-1">
@@ -969,7 +965,11 @@ export function RequirementTable({
                       style={selectedIds.has(r.id) ? { background: BRAND_SOFT } : undefined}
                     >
                       {selectMode && (
-                        <td style={{ textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                        <td
+                          className="wb-sticky-left"
+                          style={{ textAlign: 'center', paddingLeft: 12, paddingRight: 12, ...(selectedIds.has(r.id) ? { background: BRAND_SOFT } : undefined) }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <input
                             type="checkbox"
                             checked={selectedIds.has(r.id)}
@@ -979,7 +979,10 @@ export function RequirementTable({
                           />
                         </td>
                       )}
-                      <td>
+                      <td
+                        className="wb-sticky-left"
+                        style={{ left: selectMode ? '2.5rem' : 0, ...(selectedIds.has(r.id) ? { background: BRAND_SOFT } : undefined) }}
+                      >
                         <div
                           className="wb-req-name"
                           onClick={(e) => {

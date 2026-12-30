@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../store/AuthContext'
 import { useStore } from '../store/StoreContext'
 import { useI18n } from '../i18n'
-import { ConfirmDialog } from './ui'
+import { ConfirmDialog, usePresence } from './ui'
 import { ChangePasswordModal } from './ChangePasswordModal'
 import { NicknameModal } from './NicknameModal'
 import type { SyncHandle, SyncState } from '../lib/sync'
@@ -43,6 +43,8 @@ export function UserMenu({ sync }: Props) {
     return () => window.removeEventListener('mousedown', onClick)
   }, [open])
 
+  const { rendered: menuRendered, closing: menuClosing } = usePresence(open, 180)
+
   if (!auth.session) return null
 
   const initial = auth.session.user.username.charAt(0).toUpperCase()
@@ -76,10 +78,10 @@ export function UserMenu({ sync }: Props) {
           </span>
         </button>
 
-        {open && (
+        {menuRendered && (
           <div
             ref={popRef}
-            className="wb-card absolute right-0 top-full z-50 mt-1.5 w-56 py-1"
+            className={`wb-card absolute right-0 top-full z-50 mt-1.5 w-56 py-1 ${menuClosing ? 'wb-pop-out' : 'wb-pop'}`}
           >
             <div className="px-3 py-2 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
               已登录为 <span className="font-medium" style={{ color: 'var(--wb-ink)' }}>{auth.session.user.nickname || auth.session.user.username}</span>

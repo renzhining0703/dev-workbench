@@ -22,6 +22,7 @@ import {
   type AiContextSnapshot,
 } from '../lib/aiClient'
 import { getAiFocusRequirement, getAiFocusTodo, subscribeAiFocus } from '../lib/aiFocus'
+import { usePresence } from './ui'
 
 /** 页面选中内容上限（与服务端裁剪一致） */
 const SELECTION_MAX = 4000
@@ -242,7 +243,7 @@ const ChatMessage = memo(function ChatMessage({
   }
 
   return (
-    <article className={`flex flex-col ${isUser ? 'items-end group' : 'items-start'}`}>
+    <article className={`flex flex-col ${isUser ? 'items-end group' : 'items-start'} ai-msg ${isUser ? 'ai-msg-user' : 'ai-msg-ai'}`}>
       {message.ctxLabel && (
         <p className="mb-1 max-w-full truncate text-right text-[10px]" style={{ color: 'var(--wb-ink-3)' }}>
           携带 · {message.ctxLabel}
@@ -365,6 +366,7 @@ export function AiPanel() {
   const nextMessageId = useRef(1)
   const stickToBottom = useRef(true)
   const sendRef = useRef<(text: string) => Promise<void>>(async () => {})
+  const { rendered: panelRendered, closing: panelClosing } = usePresence(open, 200)
 
   // 打开面板：先取本地快照立即展示，再与服务端历史做 LWW 对账（跨端同步）
   useEffect(() => {
@@ -764,7 +766,7 @@ export function AiPanel() {
             <p className="mt-1.5 text-xs" style={{ color: 'var(--wb-ink-3)' }}>例如：这个需求当前进展、上线时间和待办风险</p>
           </div>
         )}
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 ai-msg-list">
           {messages.map((message) => (
             <ChatMessage
               key={message.id}
@@ -780,7 +782,7 @@ export function AiPanel() {
           ))}
           {sending && (
             <div
-              className="max-w-[92%] rounded-xl px-3 py-2.5 text-xs"
+              className="max-w-[92%] rounded-xl px-3 py-2.5 text-xs ai-msg ai-msg-ai"
               style={{ background: 'var(--wb-surface-2)', color: 'var(--wb-ink-2)', border: '1px solid var(--wb-line)' }}
               aria-live="polite"
             >
@@ -861,9 +863,9 @@ export function AiPanel() {
       </button>
 
       {/* 移动端：全屏独立页面，不做居中弹框 */}
-      {open && isMobile && (
+      {panelRendered && isMobile && (
         <section
-          className="fixed inset-0 z-[70] flex flex-col"
+          className={`fixed inset-0 z-[70] flex flex-col ai-panel-mobile${panelClosing ? ' ai-panel-out' : ''}`}
           style={{ background: 'var(--wb-surface)' }}
           role="dialog"
           aria-modal="true"
@@ -905,11 +907,11 @@ export function AiPanel() {
       )}
 
       {/* PC：居中弹框 */}
-      {open && !isMobile && (
+      {panelRendered && !isMobile && (
         <>
-          <div className="ai-panel-overlay fixed inset-0 z-[59] bg-black/40" onClick={() => setOpen(false)} />
+          <div className={`ai-panel-overlay fixed inset-0 z-[59] bg-black/40${panelClosing ? ' ai-panel-out' : ''}`} onClick={() => setOpen(false)} />
           <section
-            className="ai-panel-dialog fixed left-1/2 top-1/2 z-[60] flex h-[80dvh] max-h-[640px] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl"
+            className={`ai-panel-dialog fixed left-1/2 top-1/2 z-[60] flex h-[80dvh] max-h-[640px] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl${panelClosing ? ' ai-panel-out' : ''}`}
             style={{ background: 'var(--wb-surface)', border: '1px solid var(--wb-line)' }}
             role="dialog"
             aria-modal="true"

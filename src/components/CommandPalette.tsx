@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Project, Requirement, TodoItem } from '../types'
 import { statusMeta } from '../types'
+import { usePresence } from './ui'
 
 export type PaletteTab = 'today' | 'todo' | 'list' | 'stats' | 'timesheet' | 'passwords'
 
@@ -206,7 +207,9 @@ export function CommandPalette({
     setActive(0)
   }, [q])
 
-  if (!open) return null
+  const { rendered, closing } = usePresence(open, 200)
+
+  if (!rendered) return null
 
   const runAt = (i: number) => {
     const item = items[i]
@@ -216,6 +219,7 @@ export function CommandPalette({
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!open) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActive((i) => (items.length ? (i + 1) % items.length : 0))
@@ -233,12 +237,12 @@ export function CommandPalette({
 
   return (
     <div
-      className="wb-cmd-backdrop"
+      className={`wb-cmd-backdrop${closing ? ' wb-backdrop-out' : ''}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="wb-cmd" role="dialog" aria-label="全局搜索">
+      <div className={`wb-cmd${closing ? ' wb-cmd-out' : ''}`} role="dialog" aria-label="全局搜索">
         <input
           ref={inputRef}
           className="wb-cmd-input"

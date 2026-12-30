@@ -78,9 +78,11 @@ export function DonutChart({ counts, size = 168, thickness = 24 }: Props) {
             strokeWidth={thickness}
           />
           {/* 各状态扇形 */}
-          {segments.map((s) => (
+          {segments.map((s, i) => (
             <circle
               key={s.status}
+              className="wb-donut-seg"
+              style={{ animationDelay: `${i * 90}ms` }}
               cx={size / 2}
               cy={size / 2}
               r={radius}
@@ -97,7 +99,7 @@ export function DonutChart({ counts, size = 168, thickness = 24 }: Props) {
           ))}
         </svg>
         {/* 中心数字 */}
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center wb-donut-center">
           <span
             className="text-2xl font-medium tabular-nums"
             style={{ fontFamily: 'var(--wb-serif)', color: 'var(--wb-ink)' }}

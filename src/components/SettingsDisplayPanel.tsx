@@ -18,6 +18,7 @@ import {
 import { isStatusVisible } from '../lib/statuses'
 import { ROLE_PRESETS } from '../lib/rolePresets'
 import { Switch } from './ui'
+import { Segmented } from './Segmented'
 
 /**
  * 设置中心 · 外观与显示面板
@@ -196,7 +197,7 @@ function ThemeSection() {
   return (
     <section>
       <SectionHead title="主题" desc="与顶栏的明暗切换按钮是同一份设置，改哪边都会同步。" />
-      <div className="wb-pills">
+      <Segmented className="wb-pills">
         {THEME_OPTIONS.map((opt) => (
           <button
             key={opt.value}
@@ -208,7 +209,7 @@ function ThemeSection() {
             {opt.label}
           </button>
         ))}
-      </div>
+      </Segmented>
     </section>
   )
 }

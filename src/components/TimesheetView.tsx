@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addDays,
   endOfMonth,
@@ -42,6 +42,7 @@ import { linkableRequirements } from '../lib/todos'
 import { WbSelect, type WbSelectOption } from './WbSelect'
 import { codeSelectOptions } from '../lib/timesheetCodes'
 import { CodeManagerModal } from './CodeManagerModal'
+import { Segmented } from './Segmented'
 
 const SOURCE_META: Record<string, { labelKey: 'src.todo' | 'src.range' | 'src.manual' | 'src.rest' | 'src.overtime'; color: string }> = {
   todo: { labelKey: 'src.todo', color: 'var(--wb-success)' },
@@ -79,6 +80,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   const [copiedFull, setCopiedFull] = useState(false)
   const [copiedRow, setCopiedRow] = useState<string | null>(null)
   const [codeMgrOpen, setCodeMgrOpen] = useState(false)
+  const [calAnim, setCalAnim] = useState(false)
   // 每日提醒开关（存服务端，按账号；null = 尚未拿到）
   const [remindEnabled, setRemindEnabled] = useState<boolean | null>(null)
   const monthKey = `${cursor.year}-${String(cursor.month).padStart(2, '0')}`
@@ -429,97 +431,6 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   const quota =
     overrides.vacation[selected] ? 0 : overrides.vacationHalf[selected] ? 4 : 8
 
-  /** 条目编辑器（手动模式与周末加班共用）：每条可选关联需求或填自由文本 + 时长 + 删除 */
-  const renderEntryEditor = (opts: {
-    title: string
-    emptyText: string
-    list: ManualEntry[]
-    cap: number
-    addLabel: string
-    onAdd: () => void
-    onUpdate: (idx: number, patch: Partial<ManualEntry>) => void
-    onRemove: (idx: number) => void
-  }) => {
-    const sum = opts.list.reduce((s, m) => s + m.hours, 0) || 0
-    return (
-      <div className="wb-ts-attr-row" style={{ display: 'block' }}>
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span>{opts.title}</span>
-          {/* 今日合计：满额度变绿，不足 warn 色 */}
-          <b style={{ fontSize: 12, color: opts.cap > 0 && sum >= opts.cap ? 'var(--wb-brand-400)' : 'var(--wb-warn)' }}>
-            {t('ts.entry.total', { done: sum, cap: opts.cap })}
-          </b>
-        </div>
-        {opts.list.length === 0 ? (
-          <p className="wb-todo-empty" style={{ margin: 0 }}>{opts.emptyText}</p>
-        ) : (
-          <ul className="wb-ts-entries">
-            {opts.list.map((m, i) => (
-              <li key={i} className="wb-ts-entry">
-                <div className="wb-ts-entry-main" style={{ flex: 1, minWidth: 0, flexWrap: 'nowrap' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <WbSelect
-                      value={m.reqId ?? ''}
-                      options={reqOptions}
-                      onChange={(v) => {
-                        if (v) {
-                          const r = requirements.find((x) => x.id === v)
-                          opts.onUpdate(i, { reqId: v, label: r?.name ?? '' })
-                        } else {
-                          // 清除/切回自由文本：清掉需求，label 待用户填写
-                          opts.onUpdate(i, { reqId: undefined, label: '' })
-                        }
-                      }}
-                      placeholder={t('ts.entry.custom')}
-                      clearable
-                      ariaLabel={t('ts.entry.linkAria')}
-                    />
-                  </div>
-                  {!m.reqId && (
-                    <input
-                      type="text"
-                      placeholder={t('ts.entry.labelPlaceholder')}
-                      value={m.label}
-                      onChange={(ev) => opts.onUpdate(i, { label: ev.target.value })}
-                      style={{ maxWidth: 180 }}
-                      aria-label={t('ts.entry.labelAria')}
-                    />
-                  )}
-                </div>
-                <div className="wb-ts-entry-hours">
-                  <input
-                    type="number"
-                    min={0}
-                    max={24}
-                    step={0.5}
-                    value={m.hours}
-                    onChange={(ev) => {
-                      const num = Number(ev.target.value)
-                      if (!Number.isNaN(num) && num >= 0) opts.onUpdate(i, { hours: num })
-                    }}
-                    aria-label={t('ts.entry.hoursAria')}
-                  />
-                  <span>h</span>
-                  <button
-                    className="wb-btn-ghost"
-                    style={{ padding: '2px 8px', fontSize: 12 }}
-                    onClick={() => opts.onRemove(i)}
-                    aria-label={t('ts.entry.removeAria')}
-                  >
-                    ✕
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="wb-ts-add-wrap">
-          <button className="wb-ts-add-btn" onClick={opts.onAdd}>+ {opts.addLabel}</button>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-[18px]">
       {/* 页头 */}
@@ -556,15 +467,16 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
       <div className="wb-card" style={{ padding: 18 }}>
         {/* 月份切换：日历顶部居中 */}
         <div className="wb-ts-nav-bar">
-          <button className="wb-day-nav" onClick={() => setCursor(({ year, month }) => prevMonth(year, month))} aria-label={t('ts.nav.prev')}>◀</button>
+          <button className="wb-day-nav" onClick={() => { setCalAnim(true); setCursor(({ year, month }) => prevMonth(year, month)) }} aria-label={t('ts.nav.prev')}>◀</button>
           <b className="min-w-[92px] text-center" style={{ fontFamily: 'var(--wb-serif)' }}>
             {fmt(new Date(cursor.year, cursor.month - 1, 1), 'month')}
           </b>
-          <button className="wb-day-nav" onClick={() => setCursor(({ year, month }) => nextMonth(year, month))} aria-label={t('ts.nav.next')}>▶</button>
+          <button className="wb-day-nav" onClick={() => { setCalAnim(true); setCursor(({ year, month }) => nextMonth(year, month)) }} aria-label={t('ts.nav.next')}>▶</button>
           <button
             className="wb-btn-ghost"
             style={{ padding: '5px 10px', fontSize: 12 }}
             onClick={() => {
+              setCalAnim(true)
               setCursor({ year: now.getFullYear(), month: now.getMonth() + 1 })
               setSelected(format(now, 'yyyy-MM-dd'))
             }}
@@ -572,11 +484,11 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             {t('ts.nav.thisMonth')}
           </button>
         </div>
-        <div className="wb-ts-cal-grid">
+        <div key={monthKey} className={`wb-ts-cal-grid${calAnim ? ' wb-ts-cal-anim' : ''}`}>
           {labels.map((w) => (
             <span key={w} className="wk">{w}</span>
           ))}
-          {calendarDays.map((d) => {
+          {calendarDays.map((d, i) => {
             const date = format(d, 'yyyy-MM-dd')
             const inMonth = isSameMonth(d, new Date(cursor.year, cursor.month - 1, 1))
             const sd = sheetByDate.get(date)
@@ -600,6 +512,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                 ].join(' ')}
                 onClick={() => setSelected(date)}
                 title={isMiss ? t('ts.missTip', { date: fmt(d, 'monthDay') }) : undefined}
+                style={{ ['--wb-i' as string]: (i % 7) + Math.floor(i / 7) } as React.CSSProperties}
               >
                 <span className="d">{format(d, 'd')}</span>
                 {isMakeup && <span className="tag tag-makeup">{t('ts.tag.makeup')}</span>}
@@ -636,6 +549,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
 
       {/* 单日明细 + 微调 */}
       <div className="wb-card" style={{ padding: 18 }}>
+        <div key={selected} className="wb-ts-detail">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <b style={{ fontFamily: 'var(--wb-serif)' }}>
@@ -645,7 +559,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               </span>
             </b>
           </div>
-          <div className="wb-ts-vac-seg" role="group" aria-label={isOffDay ? t('ts.ot.groupAria') : t('ts.vac.groupAria')}>
+          <Segmented className="wb-ts-vac-seg" role="group" aria-label={isOffDay ? t('ts.ot.groupAria') : t('ts.vac.groupAria')}>
             {(isOffDay
               ? ([
                   ['half', t('ts.ot.half')],
@@ -676,7 +590,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                 </button>
               )
             })}
-          </div>
+          </Segmented>
         </div>
 
         {/* 自动推导开关：休假标记下方，switch 样式 */}
@@ -737,29 +651,35 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
 
         {/* 手动模式条目编辑器（仅工作日）：一天可加多条，各带时长，可关联需求或填自由文本 */}
         {!autoDerive && !isOffDay && !overrides.vacation[selected] &&
-          renderEntryEditor({
-            title: t('ts.entry.title'),
-            emptyText: t('ts.entry.empty'),
-            list: overrides.manualEntries?.[selected] ?? [],
-            cap: quota,
-            addLabel: t('ts.entry.add'),
-            onAdd: () => addManualEntry(selected),
-            onUpdate: (i, patch) => updateManualEntry(selected, i, patch),
-            onRemove: (i) => removeManualEntry(selected, i),
-          })}
+          <EntryEditor
+            title={t('ts.entry.title')}
+            emptyText={t('ts.entry.empty')}
+            list={overrides.manualEntries?.[selected] ?? []}
+            cap={quota}
+            addLabel={t('ts.entry.add')}
+            onAdd={() => addManualEntry(selected)}
+            onUpdate={(i, patch) => updateManualEntry(selected, i, patch)}
+            onRemove={(i) => removeManualEntry(selected, i)}
+            reqOptions={reqOptions}
+            requirements={requirements}
+            t={t}
+          />}
 
         {/* 周末/节假日加班条目编辑器：标了加班半天/一天才出现，额度 4h/8h */}
         {isOffDay && overtime &&
-          renderEntryEditor({
-            title: t('ts.ot.title'),
-            emptyText: t('ts.ot.empty'),
-            list: overtime.entries,
-            cap: overtime.mode === 'half' ? 4 : 8,
-            addLabel: t('ts.ot.add'),
-            onAdd: () => addOvertimeEntry(selected),
-            onUpdate: (i, patch) => updateOvertimeEntry(selected, i, patch),
-            onRemove: (i) => removeOvertimeEntry(selected, i),
-          })}
+          <EntryEditor
+            title={t('ts.ot.title')}
+            emptyText={t('ts.ot.empty')}
+            list={overtime.entries}
+            cap={overtime.mode === 'half' ? 4 : 8}
+            addLabel={t('ts.ot.add')}
+            onAdd={() => addOvertimeEntry(selected)}
+            onUpdate={(i, patch) => updateOvertimeEntry(selected, i, patch)}
+            onRemove={(i) => removeOvertimeEntry(selected, i)}
+            reqOptions={reqOptions}
+            requirements={requirements}
+            t={t}
+          />}
 
         {/* 智能推导提示：仅展示层，复制/导出内容不含此提示 */}
         {selectedSheet?.smart && (
@@ -825,6 +745,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
         ) : (
           <p className="wb-todo-empty">{t('ts.empty.auto')}</p>
         )}
+        </div>
         {/* <p className="wb-ts-note">💡 休假、归属与时数微调仅保存在本机浏览器，不同步到服务器；智能推导提示只在页面显示，复制和导出的内容不含提示</p> */}
       </div>
 
@@ -839,7 +760,9 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               title={t('ts.summary.copyInfoHint')}
               onClick={copyInfoTsv}
             >
-              {copiedFull ? `✅ ${t('req.copy.copied')}` : t('ts.summary.copyInfo')}
+              <span key={copiedFull ? 'copied' : 'idle'} className={copiedFull ? 'wb-bump' : undefined}>
+                {copiedFull ? `✅ ${t('req.copy.copied')}` : t('ts.summary.copyInfo')}
+              </span>
             </button>
             <button
               className="wb-btn-ghost"
@@ -847,7 +770,9 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               title={t('ts.summary.copyHoursHint')}
               onClick={copyTsv}
             >
-              {copied ? `✅ ${t('req.copy.copied')}` : t('ts.summary.copyHours')}
+              <span key={copied ? 'copied' : 'idle'} className={copied ? 'wb-bump' : undefined}>
+                {copied ? `✅ ${t('req.copy.copied')}` : t('ts.summary.copyHours')}
+              </span>
             </button>
             <button className="wb-btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={downloadCsv}>
               {t('ts.summary.downloadCsv')}
@@ -869,7 +794,7 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
             <p className="mb-2 text-xs" style={{ color: 'var(--wb-ink-3)' }}>
               {t('ts.summary.pasteHint')}
             </p>
-            <div className="wb-ts-table-wrap">
+            <div key={monthKey} className="wb-ts-table-wrap wb-ts-fade">
             <table className="wb-ts-table">
               <thead>
                 <tr>
@@ -949,6 +874,171 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
 
       {/* 自定义工时code 管理（汇总卡「管理 code」按钮打开） */}
       <CodeManagerModal open={codeMgrOpen} onClose={() => setCodeMgrOpen(false)} />
+    </div>
+  )
+}
+
+interface EntryEditorProps {
+  title: string
+  emptyText: string
+  list: ManualEntry[]
+  cap: number
+  addLabel: string
+  onAdd: () => void
+  onUpdate: (idx: number, patch: Partial<ManualEntry>) => void
+  onRemove: (idx: number) => void
+  reqOptions: WbSelectOption[]
+  requirements: Requirement[]
+  t: ReturnType<typeof useI18n>['t']
+}
+
+/** 条目编辑器（手动模式与周末加班共用）：每条可选关联需求或填自由文本 + 时长 + 删除；删除行带收起淡出 */
+function EntryEditor({
+  title,
+  emptyText,
+  list,
+  cap,
+  addLabel,
+  onAdd,
+  onUpdate,
+  onRemove,
+  reqOptions,
+  requirements,
+  t,
+}: EntryEditorProps) {
+  // 退出中的行：删除后数据立即移除，这行保留 260ms 播收起动画
+  const [ghosts, setGhosts] = useState<{ key: number; entry: ManualEntry; index: number }[]>([])
+  const timers = useRef<number[]>([])
+  useEffect(
+    () => () => {
+      timers.current.forEach((id) => window.clearTimeout(id))
+      timers.current = []
+    },
+    [],
+  )
+
+  const sum = list.reduce((s, m) => s + m.hours, 0) || 0
+  const isFull = sum >= cap && cap > 0
+
+  const handleRemove = (i: number) => {
+    const entry = list[i]
+    if (entry) {
+      const key = Date.now() + Math.random()
+      setGhosts((g) => [...g, { key, entry, index: i }])
+      const timer = window.setTimeout(() => {
+        timers.current = timers.current.filter((id) => id !== timer)
+        setGhosts((g) => g.filter((x) => x.key !== key))
+      }, 260)
+      timers.current.push(timer)
+    }
+    onRemove(i)
+  }
+
+  /** 行内容：正常行与退出中的 ghost 共用同一结构，保证高度一致、收起时后续行平滑上移 */
+  const renderEntry = (m: ManualEntry, i: number, ghost: boolean) => (
+    <>
+      <div className="wb-ts-entry-main" style={{ flex: 1, minWidth: 0, flexWrap: 'nowrap' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <WbSelect
+            value={m.reqId ?? ''}
+            options={reqOptions}
+            onChange={(v) => {
+              if (ghost) return
+              if (v) {
+                const r = requirements.find((x) => x.id === v)
+                onUpdate(i, { reqId: v, label: r?.name ?? '' })
+              } else {
+                // 清除/切回自由文本：清掉需求，label 待用户填写
+                onUpdate(i, { reqId: undefined, label: '' })
+              }
+            }}
+            placeholder={t('ts.entry.custom')}
+            clearable
+            ariaLabel={t('ts.entry.linkAria')}
+            disabled={ghost}
+          />
+        </div>
+        {!m.reqId && (
+          <input
+            type="text"
+            placeholder={t('ts.entry.labelPlaceholder')}
+            value={m.label}
+            onChange={(ev) => {
+              if (ghost) return
+              onUpdate(i, { label: ev.target.value })
+            }}
+            style={{ maxWidth: 180 }}
+            aria-label={t('ts.entry.labelAria')}
+            readOnly={ghost}
+          />
+        )}
+      </div>
+      <div className="wb-ts-entry-hours">
+        <input
+          type="number"
+          min={0}
+          max={24}
+          step={0.5}
+          value={m.hours}
+          onChange={(ev) => {
+            if (ghost) return
+            const num = Number(ev.target.value)
+            if (!Number.isNaN(num) && num >= 0) onUpdate(i, { hours: num })
+          }}
+          aria-label={t('ts.entry.hoursAria')}
+          readOnly={ghost}
+        />
+        <span>h</span>
+        <button
+          className="wb-btn-ghost"
+          style={{ padding: '2px 8px', fontSize: 12 }}
+          onClick={() => handleRemove(i)}
+          aria-label={t('ts.entry.removeAria')}
+          disabled={ghost}
+        >
+          ✕
+        </button>
+      </div>
+    </>
+  )
+
+  const slots = Array.from({ length: list.length + 1 }, (_, i) => i)
+
+  return (
+    <div className="wb-ts-attr-row" style={{ display: 'block' }}>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span>{title}</span>
+        {/* 今日合计：满额度变绿，不足 warn 色；达标瞬间轻弹 */}
+        <b
+          key={isFull ? 'full' : 'part'}
+          className={isFull ? 'wb-bump' : undefined}
+          style={{ fontSize: 12, color: isFull ? 'var(--wb-brand-400)' : 'var(--wb-warn)' }}
+        >
+          {t('ts.entry.total', { done: sum, cap })}
+        </b>
+      </div>
+      {list.length === 0 && ghosts.length === 0 ? (
+        <p className="wb-todo-empty" style={{ margin: 0 }}>{emptyText}</p>
+      ) : (
+        <ul className="wb-ts-entries">
+          {slots.map((i) => {
+            const ghostsAt = ghosts.filter((g) => Math.max(0, Math.min(g.index, list.length)) === i)
+            return (
+              <Fragment key={`slot-${i}`}>
+                {ghostsAt.map((g) => (
+                  <li key={`x-${g.key}`} className="wb-ts-entry wb-row-exit" aria-hidden="true">
+                    {renderEntry(g.entry, g.index, true)}
+                  </li>
+                ))}
+                {i < list.length && <li key={i} className="wb-ts-entry">{renderEntry(list[i], i, false)}</li>}
+              </Fragment>
+            )
+          })}
+        </ul>
+      )}
+      <div className="wb-ts-add-wrap">
+        <button className="wb-ts-add-btn" onClick={onAdd}>+ {addLabel}</button>
+      </div>
     </div>
   )
 }

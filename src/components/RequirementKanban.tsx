@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { Requirement, RequirementStatus } from '../types'
 import { statusMeta } from '../types'
@@ -67,6 +67,15 @@ export function RequirementKanban({
   const [keyword, setKeyword] = useState('')
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dragOverCol, setDragOverCol] = useState<RequirementStatus | null>(null)
+  const [justDroppedId, setJustDroppedId] = useState<string | null>(null)
+  const dropTimerRef = useRef<number | null>(null)
+
+  // 卸载时清掉落位反馈定时器
+  useEffect(() => {
+    return () => {
+      if (dropTimerRef.current !== null) window.clearTimeout(dropTimerRef.current)
+    }
+  }, [])
 
   // 看板列 = 8 个活跃状态再按显隐配置过滤
   const visibleColumns = useMemo(
@@ -114,6 +123,16 @@ export function RequirementKanban({
     e.dataTransfer.effectAllowed = 'move'
     // text/plain 是必填项（FF 要求非空），用 id 作为载荷
     e.dataTransfer.setData('text/plain', id)
+
+    // 自定义拖拽镜像：克隆卡片节点，带倾斜与投影
+    const el = e.currentTarget
+    const rect = el.getBoundingClientRect()
+    const clone = el.cloneNode(true) as HTMLElement
+    clone.style.cssText = `position:fixed;left:-9999px;top:-9999px;width:${rect.width}px;margin:0;pointer-events:none;transform:rotate(3deg) scale(1.03);box-shadow:var(--wb-shadow-lg);opacity:.95;`
+    document.body.appendChild(clone)
+    e.dataTransfer.setDragImage(clone, e.clientX - rect.left, e.clientY - rect.top)
+    // 镜像在下一帧移除（必须先在 DOM 里才能被 setDragImage 捕获）
+    requestAnimationFrame(() => clone.remove())
   }
   const onCardDragEnd = () => {
     setDraggingId(null)
@@ -139,6 +158,11 @@ export function RequirementKanban({
     setDragOverCol(null)
     setDraggingId(null)
     if (!id) return
+    setJustDroppedId(id)
+    if (dropTimerRef.current !== null) window.clearTimeout(dropTimerRef.current)
+    dropTimerRef.current = window.setTimeout(() => {
+      setJustDroppedId((cur) => (cur === id ? null : cur))
+    }, 420)
     onStatusChange(id, col)
   }
 
@@ -200,12 +224,7 @@ export function RequirementKanban({
               onDragOver={(e) => onColumnDragOver(e, col)}
               onDragLeave={(e) => onColumnDragLeave(e, col)}
               onDrop={(e) => onColumnDrop(e, col)}
-              className="flex flex-col rounded-xl border transition"
-              style={
-                isOver
-                  ? { borderColor: 'var(--wb-brand-400)', background: 'rgba(42,112,86,.08)', boxShadow: 'var(--wb-shadow)' }
-                  : { borderColor: 'var(--wb-line)', background: 'var(--wb-surface-2)' }
-              }
+              className={`flex flex-col rounded-xl border wb-kb-col border-[var(--wb-line)] bg-[var(--wb-surface-2)]${isOver ? ' is-over' : ''}`}
             >
               {/* 列头 */}
               <div
@@ -233,8 +252,7 @@ export function RequirementKanban({
               >
                 {list.length === 0 ? (
                   <div
-                    className="flex items-center justify-center rounded-lg border border-dashed py-6 text-xs"
-                    style={{ borderColor: 'var(--wb-line-2)', color: 'var(--wb-ink-3)' }}
+                    className={`flex items-center justify-center rounded-lg border border-dashed py-6 text-xs wb-kb-drop border-[var(--wb-line-2)] text-[var(--wb-ink-3)]${isOver ? ' is-over' : ''}`}
                   >
                     拖到此处
                   </div>
@@ -245,6 +263,7 @@ export function RequirementKanban({
                       r={r}
                       fields={visibleFields}
                       dragging={draggingId === r.id}
+                      dropped={justDroppedId === r.id}
                       onDragStart={(e) => onCardDragStart(e, r.id)}
                       onDragEnd={onCardDragEnd}
                       onClick={() => onEdit(r)}
@@ -266,6 +285,7 @@ function KanbanCard({
   r,
   fields,
   dragging,
+  dropped,
   onDragStart,
   onDragEnd,
   onClick,
@@ -275,6 +295,7 @@ function KanbanCard({
   r: Requirement
   fields: VisibleFields
   dragging: boolean
+  dropped?: boolean
   onDragStart: (e: DragEvent<HTMLDivElement>) => void
   onDragEnd: () => void
   onClick: () => void
@@ -297,8 +318,8 @@ function KanbanCard({
       onDragEnd={onDragEnd}
       onClick={onClick}
       className={`wb-card group cursor-pointer select-none rounded-lg p-3 transition hover:border-[var(--wb-brand-400)] hover:shadow-md ${
-        dragging ? 'opacity-30' : ''
-      }`}
+        dragging ? 'wb-kb-dragging' : ''
+      }${dropped ? ' wb-kb-dropped' : ''}`}
       title="点击编辑 · 拖拽改状态"
     >
       <div className="line-clamp-2 text-sm font-medium leading-snug" style={{ color: 'var(--wb-ink)' }}>

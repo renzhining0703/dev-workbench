@@ -1,5 +1,31 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+
+/**
+ * 退场过渡：open 由 true → false 时先保留挂载 exitMs 毫秒（期间 closing=true），再真正卸载。
+ * 纯表现层：只影响元素消失的时机，不改变任何 onClose / 业务状态。
+ */
+export function usePresence(open: boolean, exitMs = 200): { rendered: boolean; closing: boolean } {
+  const [rendered, setRendered] = useState(open)
+  const [closing, setClosing] = useState(false)
+  useLayoutEffect(() => {
+    if (open) { setRendered(true); setClosing(false); return }
+    if (!rendered) return
+    setClosing(true)
+    const timer = window.setTimeout(() => { setRendered(false); setClosing(false) }, exitMs)
+    return () => window.clearTimeout(timer)
+  }, [open, rendered, exitMs])
+  return { rendered, closing }
+}
+
+/** Toast 容器：show 变 false 后保留最后一次的 children 播完退场动画再卸载 */
+export function Toast({ show, children }: { show: boolean; children: ReactNode }) {
+  const { rendered, closing } = usePresence(show, 260)
+  const last = useRef<ReactNode>(null)
+  if (show) last.current = children
+  if (!rendered) return null
+  return <div className={`wb-toast${closing ? ' wb-toast-out' : ''}`}>{last.current}</div>
+}
 
 /** 模态弹窗 */
 export function Modal({
@@ -21,6 +47,8 @@ export function Modal({
   width?: string
   flush?: boolean
 }) {
+  const { rendered, closing } = usePresence(open, 220)
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -28,18 +56,18 @@ export function Modal({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  if (!open) return null
+  if (!rendered) return null
   // Portal 到 body：弹窗可能被渲染在带 backdrop-filter/transform 的容器内
   // （如 sticky header），那些属性会让 position:fixed 相对该容器定位，弹窗被钉在顶部
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm sm:items-center"
+      className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm sm:items-center ${closing ? 'wb-overlay-out' : 'wb-overlay-in'}`}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         className={`wb-card w-full ${width} my-8 ${
           flush ? 'overflow-hidden' : 'max-h-[90vh] overflow-y-auto p-6'
-        }`}
+        } ${closing ? 'wb-dialog-out' : 'wb-dialog-in'}`}
       >
         <div
           className={
@@ -137,6 +165,8 @@ export function ConfirmDialog({
   /** 取消按钮文案，默认「取消」 */
   cancelLabel?: string
 }) {
+  const { rendered, closing } = usePresence(open, 220)
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
@@ -144,14 +174,14 @@ export function ConfirmDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onCancel])
 
-  if (!open) return null
+  if (!rendered) return null
   // 同 Modal：Portal 到 body，避免被祖先容器的 backdrop-filter 破坏 fixed 定位
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm ${closing ? 'wb-overlay-out' : 'wb-overlay-in'}`}
       onMouseDown={(e) => e.target === e.currentTarget && onCancel()}
     >
-      <div className="wb-card w-full max-w-sm p-6">
+      <div className={`wb-card w-full max-w-sm p-6 ${closing ? 'wb-dialog-out' : 'wb-dialog-in'}`}>
         <h3 style={{ fontSize: 16, fontWeight: 600, color: 'var(--wb-ink)' }}>{title}</h3>
         <p className="mt-2 whitespace-pre-line text-sm" style={{ color: 'var(--wb-ink-2)' }}>{message}</p>
         <div className="mt-5 flex justify-end gap-2">

@@ -29,17 +29,18 @@ export function BarChart({ data }: BarChartProps) {
               title={`${d.label}：${d.count} 个`}
             >
               <span
-                className="mb-1 text-[11px] font-medium tabular-nums"
-                style={{ color: 'var(--wb-ink-2)' }}
+                className="mb-1 text-[11px] font-medium tabular-nums wb-chart-val"
+                style={{ color: 'var(--wb-ink-2)', animationDelay: `${i * 45 + 120}ms` }}
               >
                 {d.count}
               </span>
               <div
-                className="w-full rounded-t-md"
+                className="w-full rounded-t-md wb-chart-bar"
                 style={{
                   height: barH,
                   backgroundColor: d.count > 0 ? 'var(--wb-brand-500)' : 'var(--wb-ink-3)',
                   opacity: d.count > 0 ? 0.9 : 0.4,
+                  animationDelay: `${i * 45}ms`,
                 }}
               />
             </div>

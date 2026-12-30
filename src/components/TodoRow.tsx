@@ -30,6 +30,8 @@ interface TodoRowProps {
   onOpenRequirement?: (reqId: string) => void
   /** 需求列表（关联需求选择器数据源；不传则不显示关联入口） */
   requirements?: Requirement[]
+  /** 删除退出态：原地收起 + 淡出，260ms 后由父组件卸载 */
+  exiting?: boolean
 }
 
 /**
@@ -45,6 +47,7 @@ export function TodoRow({
   muted,
   reqName,
   requirements,
+  exiting = false,
 }: TodoRowProps) {
   const { t } = useI18n()
   const [editing, setEditing] = useState(false)
@@ -105,14 +108,14 @@ export function TodoRow({
   }
 
   return (
-    <li className={`wb-todo-row ${todo.done ? 'done' : ''}`}>
+    <li className={`wb-todo-row ${todo.done ? 'done' : ''}${exiting ? ' wb-row-exit' : ''}`}>
       <button
         onClick={() => onToggle(todo.id)}
         className="wb-check"
         aria-label={todo.done ? t('todo.row.markUndone') : t('todo.row.markDone')}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 6 9 17l-5-5" />
+          <path d="M20 6 9 17l-5-5" pathLength={1} />
         </svg>
       </button>
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SyncHandle, SyncState } from '../lib/sync'
+import { usePresence } from './ui'
 
 /**
  * 顶栏同步状态徽章
@@ -56,11 +57,23 @@ function fmtTime(iso: string | null): string {
 export function SyncBadge({ sync }: Props) {
   const [state, setState] = useState<SyncState>(() => sync.getState())
   const [open, setOpen] = useState(false)
+  const [justSynced, setJustSynced] = useState(false)
   const popRef = useRef<HTMLDivElement>(null)
+  const prevStatus = useRef(state.status)
+  const { rendered: popRendered, closing: popClosing } = usePresence(open, 160)
 
   useEffect(() => {
     return sync.subscribe(setState)
   }, [sync])
+
+  useEffect(() => {
+    const prev = prevStatus.current
+    prevStatus.current = state.status
+    if (prev !== 'syncing' || state.status !== 'idle') return
+    setJustSynced(true)
+    const t = window.setTimeout(() => setJustSynced(false), 520)
+    return () => window.clearTimeout(t)
+  }, [state.status])
 
   // 点外面关闭
   useEffect(() => {
@@ -95,9 +108,11 @@ export function SyncBadge({ sync }: Props) {
         className={`wb-icon-btn ${meta.color}`}
       >
         {state.status === 'idle' && (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
+          <span className={justSynced ? 'wb-sync-ok' : undefined}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 6 9 17l-5-5" pathLength={1} />
+            </svg>
+          </span>
         )}
         {state.status === 'syncing' && (
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="animate-spin">
@@ -117,10 +132,10 @@ export function SyncBadge({ sync }: Props) {
         )}
       </button>
 
-      {open && (
+      {popRendered && (
         <div
           ref={popRef}
-          className="wb-card absolute right-0 top-full z-50 mt-1.5 w-64 p-3"
+          className={`wb-card absolute right-0 top-full z-50 mt-1.5 w-64 p-3 ${popClosing ? 'wb-pop-out' : 'wb-pop'}`}
         >
           <div className="mb-2 flex items-center gap-2">
             <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${meta.bg} ${meta.color}`}>

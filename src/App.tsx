@@ -14,6 +14,7 @@ import { TodayHero } from './components/TodayHero'
 import { TodoSummaryReminder } from './components/TodoSummaryReminder'
 import { TimesheetReminder } from './components/TimesheetReminder'
 import { Logo } from './components/Logo'
+import { Segmented } from './components/Segmented'
 import { ExportModal } from './components/ExportModal'
 import { ImportModal } from './components/ImportModal'
 import { BackupModal } from './components/BackupModal'
@@ -30,6 +31,7 @@ import { UserMenu } from './components/UserMenu'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthProvider, useAuth } from './store/AuthContext'
 import { ThemeProvider, useTheme } from './store/ThemeContext'
+import { Toast, usePresence } from './components/ui'
 import { findAutoArchiveTargets } from './lib/archive'
 import { countTodosByRequirement } from './lib/todos'
 import { parseImportData } from './lib/migrate'
@@ -191,6 +193,7 @@ function AppInner({
     window.addEventListener('mousedown', onDown)
     return () => window.removeEventListener('mousedown', onDown)
   }, [mobileMenuOpen])
+  const { rendered: menuRendered, closing: menuClosing } = usePresence(mobileMenuOpen, 180)
 
   // 首次启动自动导入：本地无任何需求且从未导入过时，自动载入 public/import-data.json
   // 注：sync 已经在 mount 时跑了一次 pull（覆盖本地），所以这里的判断基于已被同步覆盖后的本地
@@ -459,43 +462,49 @@ function AppInner({
         onSubmit={handleAddTodoSubmit}
       />
 
-      {archiveToast && (
-        <div className="wb-toast">
-          <span className="dot" />
-          <div style={{ flex: 1 }}>
-            <b>已自动归档 {archiveToast.count} 条需求</b>
-            <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 1 }}>
-              上线超过 {archiveToast.months} 个月，自动移入归档视图
+      <Toast show={!!archiveToast}>
+        {archiveToast && (
+          <>
+            <span className="dot" />
+            <div style={{ flex: 1 }}>
+              <b>已自动归档 {archiveToast.count} 条需求</b>
+              <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 1 }}>
+                上线超过 {archiveToast.months} 个月，自动移入归档视图
+              </div>
             </div>
-          </div>
-          <button onClick={() => setArchiveToast(null)}>知道了</button>
-        </div>
-      )}
+            <button onClick={() => setArchiveToast(null)}>知道了</button>
+          </>
+        )}
+      </Toast>
 
-      {undoToast && (
-        <div className="wb-toast">
-          <span className="dot" />
-          <div style={{ flex: 1 }}>
-            <b>已删除「{undoToast.label}」</b>
-            <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 1 }}>5 秒内可撤销</div>
-          </div>
-          <button onClick={handleUndoDelete}>撤销</button>
-          <button onClick={() => setUndoToast(null)} aria-label="关闭">✕</button>
-        </div>
-      )}
+      <Toast show={!!undoToast}>
+        {undoToast && (
+          <>
+            <span className="dot" />
+            <div style={{ flex: 1 }}>
+              <b>已删除「{undoToast.label}」</b>
+              <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 1 }}>5 秒内可撤销</div>
+            </div>
+            <button onClick={handleUndoDelete}>撤销</button>
+            <button onClick={() => setUndoToast(null)} aria-label="关闭">✕</button>
+          </>
+        )}
+      </Toast>
 
-      {notifyToast && (
-        <div className="wb-toast">
-          <span className="dot" style={{ background: notifyToast.tone === 'ok' ? 'var(--wb-success)' : 'var(--wb-accent)' }} />
-          <div style={{ flex: 1 }}>
-            <b>{notifyToast.title}</b>
-            {notifyToast.desc && (
-              <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 1 }}>{notifyToast.desc}</div>
-            )}
-          </div>
-          <button onClick={() => setNotifyToast(null)}>知道了</button>
-        </div>
-      )}
+      <Toast show={!!notifyToast}>
+        {notifyToast && (
+          <>
+            <span className="dot" style={{ background: notifyToast.tone === 'ok' ? 'var(--wb-success)' : 'var(--wb-accent)' }} />
+            <div style={{ flex: 1 }}>
+              <b>{notifyToast.title}</b>
+              {notifyToast.desc && (
+                <div style={{ fontSize: 11.5, opacity: 0.75, marginTop: 1 }}>{notifyToast.desc}</div>
+              )}
+            </div>
+            <button onClick={() => setNotifyToast(null)}>知道了</button>
+          </>
+        )}
+      </Toast>
 
       {/* 顶栏（NOVA：深绿品牌条） */}
       <header className="wb-header">
@@ -512,7 +521,7 @@ function AppInner({
             </div>
           </div>
 
-          <nav className="wb-nav wb-nav-desktop">
+          <Segmented as="nav" className="wb-nav wb-nav-desktop">
             {(
               [
                 ['today', t('nav.today')],
@@ -531,7 +540,7 @@ function AppInner({
                 {label}
               </button>
             ))}
-          </nav>
+          </Segmented>
 
           <div className="wb-header-actions">
             {/* 全局搜索（⌘K）——PC 显示文字按钮，移动端图标 */}
@@ -582,9 +591,9 @@ function AppInner({
                 </svg>
               </button>
 
-              {mobileMenuOpen && (
+              {menuRendered && (
                 <>
-                  <div className="wb-card absolute right-0 top-full z-50 mt-1.5 w-44 py-1">
+                  <div className={`wb-card absolute right-0 top-full z-50 mt-1.5 w-44 py-1 ${menuClosing ? 'wb-pop-out' : 'wb-pop'}`}>
                     <button
                       className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-[var(--wb-surface-2)]"
                       style={{ color: 'var(--wb-ink-2)' }}
@@ -701,7 +710,7 @@ function AppInner({
         </div>
 
         {/* 移动端 Tab 栏 */}
-        <div className="wb-mobile-tabs flex gap-1 px-3 py-1.5 sm:hidden">
+        <Segmented className="wb-mobile-tabs flex gap-1 px-3 py-1.5 sm:hidden">
           {(
             [
               ['today', '今日概览'],
@@ -719,7 +728,7 @@ function AppInner({
               {label}
             </button>
           ))}
-        </div>
+        </Segmented>
       </header>
 
       <main className="wb-main">
@@ -777,7 +786,7 @@ function AppInner({
           </div>
         ) : tab === 'list' ? (
           <>
-            <div className="wb-pills mb-4">
+            <Segmented className="wb-pills mb-4">
               {(['table', 'kanban'] as const).map((v) => (
                 <button
                   key={v}
@@ -787,33 +796,35 @@ function AppInner({
                   {v === 'table' ? `📋 ${t('view.table')}` : `🗂 ${t('view.kanban')}`}
                 </button>
               ))}
-            </div>
+            </Segmented>
 
-            {listView === 'table' ? (
-              <RequirementTable
-                requirements={store.requirements}
-                onEdit={(r) => { setEditing(r); setFormOpen(true) }}
-                onClone={handleClone}
-                onDelete={handleDelete}
-                onBatchDelete={handleBatchDelete}
-                onStatusChange={handleStatusChange}
-                onToggleProjectPublished={handleToggleProjectPublished}
-                searchInputRef={searchInputRef}
-                externalOpenId={pendingReqId}
-                onExternalOpened={() => setPendingReqId(null)}
-                onAddTodo={setAddTodoFor}
-                todoCounts={todoCounts}
-              />
-            ) : (
-              <RequirementKanban
-                requirements={store.requirements}
-                onEdit={(r) => { setEditing(r); setFormOpen(true) }}
-                onStatusChange={handleStatusChange}
-                searchInputRef={searchInputRef}
-                onAddTodo={setAddTodoFor}
-                todoCounts={todoCounts}
-              />
-            )}
+            <div key={listView} className="wb-view active">
+              {listView === 'table' ? (
+                <RequirementTable
+                  requirements={store.requirements}
+                  onEdit={(r) => { setEditing(r); setFormOpen(true) }}
+                  onClone={handleClone}
+                  onDelete={handleDelete}
+                  onBatchDelete={handleBatchDelete}
+                  onStatusChange={handleStatusChange}
+                  onToggleProjectPublished={handleToggleProjectPublished}
+                  searchInputRef={searchInputRef}
+                  externalOpenId={pendingReqId}
+                  onExternalOpened={() => setPendingReqId(null)}
+                  onAddTodo={setAddTodoFor}
+                  todoCounts={todoCounts}
+                />
+              ) : (
+                <RequirementKanban
+                  requirements={store.requirements}
+                  onEdit={(r) => { setEditing(r); setFormOpen(true) }}
+                  onStatusChange={handleStatusChange}
+                  searchInputRef={searchInputRef}
+                  onAddTodo={setAddTodoFor}
+                  todoCounts={todoCounts}
+                />
+              )}
+            </div>
           </>
         ) : tab === 'timesheet' ? (
           <div className="wb-view active">
@@ -823,7 +834,7 @@ function AppInner({
           <PasswordView />
         ) : (
           <>
-            <div className="wb-pills mb-4">
+            <Segmented className="wb-pills mb-4">
               {(
                 [
                   ['req', t('stats.reqOverview')],
@@ -838,7 +849,7 @@ function AppInner({
                   {label}
                 </button>
               ))}
-            </div>
+            </Segmented>
             {statsView === 'req' ? (
               <div className="wb-view active">
                 <StatsView requirements={store.requirements} />

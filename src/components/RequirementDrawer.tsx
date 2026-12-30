@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Requirement, RequirementStatus } from '../types'
 import { STATUS_FLOW, statusMeta } from '../types'
@@ -13,7 +13,7 @@ import { isVisible, type TimeFieldKey } from '../lib/fields'
 import { isStatusVisible, visibleStatusOptions } from '../lib/statuses'
 import { useStore } from '../store/StoreContext'
 import { setAiFocusRequirement } from '../lib/aiFocus'
-import { ProjectPublishedChip } from './ui'
+import { ProjectPublishedChip, usePresence } from './ui'
 import { useI18n, statusKey, type I18nKey } from '../i18n'
 import { Select } from './Select'
 
@@ -60,6 +60,9 @@ export function RequirementDrawer({
   const { t } = useI18n()
   const { visibleFields, visibleStatuses } = useStore()
   const [copiedField, setCopiedField] = useState<string | null>(null)
+  const { rendered, closing } = usePresence(!!requirement, 280)
+  const lastRef = useRef<Requirement | null>(null)
+  if (requirement) lastRef.current = requirement
 
   // 时间线只保留可见时间字段（全部隐藏时整个区块消失）
   const visibleTimeline = TIMELINE.filter(({ key }) => isVisible(visibleFields, key))
@@ -76,8 +79,8 @@ export function RequirementDrawer({
     if (requirement) setAiFocusRequirement(requirement)
   }, [requirement])
 
-  if (!requirement) return null
-  const r = requirement
+  const r = requirement ?? lastRef.current
+  if (!rendered || !r) return null
   const meta = statusMeta(r.status)
   /** 每个项目的「项目: 模块 + 上线状态」；分批上线场景（>1 个项目）才单列展示 */
   const projectItems = requirementProjectModules(r)
@@ -98,15 +101,14 @@ export function RequirementDrawer({
     <>
       {/* 遮罩 */}
       <div
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
+        className={`fixed inset-0 z-50 bg-black/40 backdrop-blur-sm ${closing ? 'wb-overlay-out' : 'wb-overlay-in'}`}
         onClick={onClose}
       />
       {/* 抽屉面板 */}
       <div
-        className="fixed right-0 top-0 z-50 h-full w-full max-w-md overflow-y-auto shadow-2xl animate-[slideIn_0.2s_ease-out]"
+        className={`fixed right-0 top-0 z-50 h-full w-full max-w-md overflow-y-auto shadow-2xl ${closing ? 'wb-drawer-out' : 'wb-drawer-in'}`}
         style={{ background: 'var(--wb-surface)' }}
       >
-        <style>{`@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}`}</style>
         {/* 头部 */}
         <div
           className="sticky top-0 z-10 px-5 py-4 backdrop-blur"

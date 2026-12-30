@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -81,8 +82,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const theme: ResolvedTheme = pref === 'system' ? system : pref
 
   // 应用主题（html.dark）；写回偏好交给 setPref / toggle
+  const themeMounted = useRef(false)
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark')
+    const root = document.documentElement
+    root.classList.toggle('dark', theme === 'dark')
+    if (!themeMounted.current) { themeMounted.current = true; return } // 首屏不播过渡
+    root.classList.add('wb-theme-switching')
+    const t = window.setTimeout(() => root.classList.remove('wb-theme-switching'), 340)
+    return () => { window.clearTimeout(t); root.classList.remove('wb-theme-switching') }
   }, [theme])
 
   // 跨标签页同步偏好
