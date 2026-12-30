@@ -121,55 +121,84 @@ const TIME_FIELDS: { key: TimeFieldKey; labelKey: I18nKey }[] = [
   { key: 'publishTime', labelKey: 'req.timeShort.publish' },
 ]
 
-/** 可排序列块的固定宽度（表头与单元格共用，避免两处漂移）。
- * 状态列也必须有 min-width：它是唯一不带固定宽度的列，在自适应表格布局里
- * 会被当成「弹性列」，一旦别的列（如时间）排到它前面就可能被挤扁。 */
-const COL_WIDTH: Partial<Record<FieldBlockId, string>> = {
-  projectBranch: 'min-w-[330px]',
-  module: 'min-w-[180px]',
-  status: 'min-w-[130px]',
-  time: 'min-w-[340px]',
+/**
+ * 各列固定宽度（px，含单元格左右内边距）。
+ * 表格用 table-layout: fixed，列宽只认这张表 —— 不同状态 tab 下每列宽度完全一致，
+ * 不会因为某个 tab 里内容长短不同而忽宽忽窄。
+ * 时间列按「5 个时间点一行」实测（396px + 内边距）给到 420px。
+ */
+const COL_W: Record<'name' | 'action' | 'select' | FieldBlockId, number> = {
+  name: 240,
+  action: 128,
+  select: 40,
+  projectBranch: 240,
+  module: 160,
+  status: 134,
+  time: 420,
+  remark: 0,
 }
 
 /**
- * 提测到期徽标：到了/超过提测日但状态还没进测试（待开发/开发中）时，
- * 在需求名称下方显示醒目提示 —— 不用横向滚动到时间列就能看到。
+ * 需求名下方徽标行：类型（工单/样式/bug/文案）+ 今日提测/超期 + 今日上线。
+ *
+ * 全部合并到同一行、按需换行 —— 之前类型 tag 内联跟在需求名后（名字一长就被挤成独占一行），
+ * 提测徽标又是独立一行，两个徽标各占一行看着很乱。
+ * 提测与上线都是今天时两枚徽标同时出现。
  */
-function TestDueBadge({ r }: { r: Requirement }) {
+function RequirementBadges({ r }: { r: Requirement }) {
   const { t } = useI18n()
   const today = toDateStr(new Date())
-  if (!r.testTime) return null
-  if (r.status !== 'pending' && r.status !== 'developing') return null
-  if (r.testTime > today) return null
+  const testDate = fmtDate(r.testTime)
+  const publishDate = fmtDate(r.publishTime)
 
-  let label: string
-  let bg: string
-  let color: string
-  if (r.testTime === today) {
-    label = `⏰ ${t('req.test.today')}`
-    bg = 'var(--wb-warn-soft)'
-    color = 'var(--wb-warn)'
-  } else {
-    const days = Math.max(1, Math.round((Date.parse(today) - Date.parse(r.testTime)) / 86400000))
-    label = `⏰ ${t('req.test.overdue', { n: days })}`
-    bg = 'var(--wb-danger-soft)'
-    color = 'var(--wb-danger)'
+  const badges: { key: string; label: string; cls?: string; bg?: string; color?: string }[] = []
+
+  // 类型 tag（仅工单/样式/bug/文案显示，常规需求不出）
+  if (r.type && r.type !== 'normal') {
+    badges.push({ key: 'type', label: REQUIREMENT_TYPE_META[r.type].label, cls: `wb-req-type ${r.type}` })
   }
+
+  // 提测：今天 → 今日提测（任何状态都提示）；已过提测日且还没进测试 → 超期提醒
+  if (testDate !== '—' && testDate === today) {
+    badges.push({
+      key: 'test',
+      label: `⏰ ${t('req.test.today')}`,
+      bg: 'var(--wb-warn-soft)',
+      color: 'var(--wb-warn)',
+    })
+  } else if (testDate !== '—' && testDate < today && (r.status === 'pending' || r.status === 'developing')) {
+    const days = Math.max(1, Math.round((Date.parse(today) - Date.parse(testDate)) / 86400000))
+    badges.push({
+      key: 'test',
+      label: `⏰ ${t('req.test.overdue', { n: days })}`,
+      bg: 'var(--wb-danger-soft)',
+      color: 'var(--wb-danger)',
+    })
+  }
+
+  // 上线：今天（未归档）→ 今日上线，与今日提测可同时出现
+  if (publishDate !== '—' && publishDate === today && r.status !== 'archived') {
+    badges.push({
+      key: 'publish',
+      label: `🚀 ${t('req.publish.today')}`,
+      bg: 'var(--wb-success-soft)',
+      color: 'var(--wb-success)',
+    })
+  }
+
+  if (badges.length === 0) return null
+
   return (
-    <div className="mt-1">
-      <span className="wb-chip" style={{ background: bg, color }}>
-        {label}
-      </span>
+    <div className="wb-req-badges">
+      {badges.map((b) =>
+        b.cls ? (
+          <span key={b.key} className={b.cls}>{b.label}</span>
+        ) : (
+          <span key={b.key} className="wb-chip" style={{ background: b.bg, color: b.color }}>{b.label}</span>
+        ),
+      )}
     </div>
   )
-}
-
-/** 需求类型 tag：内联跟在需求名后面（仅工单/样式/bug/文案显示，常规需求不出） */
-function RequirementTypeBadge({ r }: { r: Requirement }) {
-  const type = r.type
-  if (!type || type === 'normal') return null
-  // 配色走 .wb-req-type.<type>（index.css），与状态 chip 同一族
-  return <span className={`wb-req-type ${type}`}>{REQUIREMENT_TYPE_META[type].label}</span>
 }
 
 /** 时间单元格：所有时间点合并为一列、一行内联展示（不换行）。
@@ -223,10 +252,19 @@ export function RequirementTable({
     const v = readUrlParam('status', 'all')
     return VALID_STATUSES.includes(v as StatusFilter) ? (v as StatusFilter) : 'all'
   })
+  /** 搜索框本地引用（清除关键词后要还回焦点）；与外部传入的 ref 合并 */
+  const searchElRef = useRef<HTMLInputElement | null>(null)
+  const setSearchRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      searchElRef.current = el
+      if (typeof searchInputRef === 'function') searchInputRef(el)
+      else if (searchInputRef) (searchInputRef as React.MutableRefObject<HTMLInputElement | null>).current = el
+    },
+    [searchInputRef],
+  )
   const [moreOpen, setMoreOpen] = useState(false)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const [morePos, setMorePos] = useState<{ top: number; right: number } | null>(null)
-  const [projectFilter, setProjectFilter] = useState(() => readUrlParam('project', 'all'))
   const [keyword, setKeyword] = useState(() => readUrlParam('q', ''))
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [copiedBranch, setCopiedBranch] = useState<string | null>(null)
@@ -302,14 +340,13 @@ export function RequirementTable({
   useEffect(() => {
     const params = new URLSearchParams()
     if (statusFilter !== 'all') params.set('status', statusFilter)
-    if (projectFilter !== 'all') params.set('project', projectFilter)
     if (keyword.trim()) params.set('q', keyword.trim())
     if (sortField !== 'createdAt') params.set('sort', sortField)
     if (sortDir !== 'desc') params.set('dir', sortDir)
     const qs = params.toString()
     const newUrl = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash
     window.history.replaceState(null, '', newUrl)
-  }, [statusFilter, projectFilter, keyword, sortField, sortDir])
+  }, [statusFilter, keyword, sortField, sortDir])
 
   // "更多"下拉定位：Portal 到 document.body，避免父级 stacking context 与 overflow 干扰
   useEffect(() => {
@@ -382,12 +419,7 @@ export function RequirementTable({
     })
   }
 
-  // 项目下拉数据源：来自项目库（顶栏「项目管理」维护）
-  const { projects, visibleFields, visibleStatuses, fieldOrder } = useStore()
-  const projectOptions = useMemo(
-    () => projects.map((p) => ({ value: p.name, label: p.name })),
-    [projects],
-  )
+  const { visibleFields, visibleStatuses, fieldOrder } = useStore()
 
   // 状态筛选 pill 按显隐配置过滤
   const visibleHighFreq = useMemo(
@@ -433,15 +465,16 @@ export function RequirementTable({
   const showStatus = hasColumn('status')
   const showTime = hasColumn('time')
 
-  // 表格最小宽度：以全列默认值（1160 / 批量模式 1200）为基准，
-  // 隐藏带固定 min-w 的列时相应扣减，避免字段隐藏后仍强制横向滚动。
+  // 表格最小宽度 = 可见列固定宽度之和（列宽固定后，容器更宽时按比例放大，更窄时横向滚动）
   const tableMinWidth = useMemo(() => {
-    let w = selectMode ? 1470 : 1430
-    if (!showProjectBranch) w -= 330
-    if (!showModule) w -= 180
-    if (!showTime) w -= 340
+    let w = COL_W.name + COL_W.action
+    if (selectMode) w += COL_W.select
+    if (showProjectBranch) w += COL_W.projectBranch
+    if (showModule) w += COL_W.module
+    if (showStatus) w += COL_W.status
+    if (showTime) w += COL_W.time
     return w
-  }, [selectMode, showProjectBranch, showModule, showTime])
+  }, [selectMode, showProjectBranch, showModule, showStatus, showTime])
 
   // 骨架屏列数：与可见列保持一致
   const skeletonCols =
@@ -455,10 +488,6 @@ export function RequirementTable({
         if (r.status !== statusFilter) return false
       } else if (r.status === 'archived') {
         // 默认「全部」视图隐藏已归档：通过「更多 → 已归档」专门查看
-        return false
-      }
-      // 多项目需求：任一项目命中即匹配（含旧版逗号分隔数据）
-      if (projectFilter !== 'all' && !requirementProjectNames(r).includes(projectFilter)) {
         return false
       }
       if (kw) {
@@ -497,7 +526,7 @@ export function RequirementTable({
       return sortDir === 'asc' ? cmp : -cmp
     })
     return sorted
-  }, [requirements, statusFilter, projectFilter, keyword, sortField, sortDir])
+  }, [requirements, statusFilter, keyword, sortField, sortDir])
 
   /** 切换排序：同字段切换方向，不同字段切换到该字段默认降序 */
   function toggleSort(field: SortField) {
@@ -512,11 +541,10 @@ export function RequirementTable({
   /** 清除所有筛选条件 */
   function clearFilters() {
     setStatusFilter('all')
-    setProjectFilter('all')
     setKeyword('')
   }
 
-  const hasActiveFilter = statusFilter !== 'all' || projectFilter !== 'all' || keyword.trim() !== ''
+  const hasActiveFilter = statusFilter !== 'all' || keyword.trim() !== ''
 
   // 批量选择操作
   const toggleSelect = (id: string) => {
@@ -588,9 +616,10 @@ export function RequirementTable({
         </div>
       </div>
 
-      {/* 筛选工具栏：行1 = 状态 pills + 搜索；行2 = 项目下拉 + 排序 + 批量 + 共N条/清除筛选 */}
+      {/* 筛选工具栏：单行弹性布局（pills 伸缩，其余控件按序排，窄屏自动换行） */}
       <div className="wb-filter-bar">
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        {/* 单行工具栏：状态 pills 弹性伸缩，其余控件按顺序排；窄屏放不下时自动换行，不再固定两行 */}
+        <div className="wb-filter-row">
           {/* 状态筛选：移动端 wrap 让所有按钮完整可见，桌面端不 wrap（单行展示全部可见状态） */}
           <Segmented className="wb-pills">
             {/* 全部（单独处理，避免与 RequirementStatus 类型混用） */}
@@ -606,7 +635,7 @@ export function RequirementTable({
             {visibleHighFreq.map((s) => (
               <button
                 key={s}
-                onClick={() => setStatusFilter(s)}
+                onClick={() => setStatusFilter(statusFilter === s ? 'all' : s)}
                 className={`wb-pill ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
               >
                 <span className={`sdot ${statusMeta(s).dot}`} />
@@ -619,7 +648,7 @@ export function RequirementTable({
             {visibleLowFreq.map((s) => (
               <button
                 key={s}
-                onClick={() => setStatusFilter(s)}
+                onClick={() => setStatusFilter(statusFilter === s ? 'all' : s)}
                 className={`wb-pill hidden md:inline-flex ${statusFilter === s ? 'active' : ''} ${counts[s] === 0 ? 'zero' : ''}`}
               >
                 <span className={`sdot ${statusMeta(s).dot}`} />
@@ -669,7 +698,7 @@ export function RequirementTable({
                           <button
                             key={s}
                             onClick={() => {
-                              setStatusFilter(s)
+                              setStatusFilter(statusFilter === s ? 'all' : s)
                               setMoreOpen(false)
                             }}
                             className="flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-xs transition"
@@ -698,8 +727,8 @@ export function RequirementTable({
             </div>
           </Segmented>
 
-          {/* 搜索：与 pills 同排（240px，不再顶挤） */}
-          <div className="wb-search shrink-0" style={{ width: 240 }}>
+          {/* 搜索：紧跟状态 pills（窄屏时与批量/计数一起落到第二行） */}
+          <div className="wb-search" style={{ width: 240 }}>
             <svg
               width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
             >
@@ -707,7 +736,7 @@ export function RequirementTable({
               <path d="m20 20-3.5-3.5" />
             </svg>
             <input
-              ref={searchInputRef}
+              ref={setSearchRef}
               className="wb-input"
               style={{ width: '100%' }}
               placeholder={t('req.search.placeholder')}
@@ -715,19 +744,21 @@ export function RequirementTable({
               onChange={(e) => setKeyword(e.target.value)}
             />
             {keyword === '' && <kbd className="hidden sm:block">/</kbd>}
+            {keyword !== '' && (
+              <button
+                type="button"
+                className="wb-search-clear"
+                onClick={() => {
+                  setKeyword('')
+                  searchElRef.current?.focus()
+                }}
+                aria-label={t('req.search.clearAria')}
+                title={t('req.search.clearAria')}
+              >
+                ✕
+              </button>
+            )}
           </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <WbSelect
-            className="w-full sm:w-40"
-            placeholder={t('req.project.all')}
-            clearable
-            ariaLabel={t('req.project.filterAria')}
-            value={projectFilter === 'all' ? '' : projectFilter}
-            onChange={(v) => setProjectFilter(v || 'all')}
-            options={projectOptions}
-          />
 
           {/* 移动端排序（小屏没有表头排序入口） */}
           <WbSelect
@@ -768,22 +799,13 @@ export function RequirementTable({
             {selectMode ? t('req.batch.exit') : t('req.batch.enter')}
           </button>
 
-          {/* 共 N 条 + 清除筛选：第二行右侧（替代表格底部孤行） */}
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
+          {/* 共 N 条：靠右（替代表格底部孤行）；重置筛选靠「再点一次已选状态」和搜索框 ✕ */}
+          <div className="wb-filter-meta">
             <span style={{ fontSize: 12, color: 'var(--wb-ink-3)', whiteSpace: 'nowrap' }}>
               {t('req.count', { n: filtered.length })}
             </span>
-            {hasActiveFilter && (
-              <button
-                className="wb-btn-ghost"
-                style={{ height: 30, padding: '0 8px', fontSize: 12 }}
-                onClick={clearFilters}
-                title={t('req.filter.reset')}
-              >
-                ↺ {t('req.filter.clear')}
-              </button>
-            )}
           </div>
+
         </div>
       </div>
 
@@ -846,7 +868,7 @@ export function RequirementTable({
           <>
             {/* 桌面骨架行 */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="wb-table" style={{ minWidth: tableMinWidth }}>
+              <table className="wb-table wb-table-fixed" style={{ minWidth: tableMinWidth }}>
                 <SkeletonRows rows={5} cols={skeletonCols} />
               </table>
             </div>
@@ -902,7 +924,7 @@ export function RequirementTable({
           <>
             {/* 桌面表格 */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="wb-table" style={{ minWidth: tableMinWidth }}>
+              <table className="wb-table wb-table-fixed" style={{ minWidth: tableMinWidth }}>
                 <thead>
                   <tr>
                     {selectMode && (
@@ -918,8 +940,8 @@ export function RequirementTable({
                       </th>
                     )}
                     <th
-                      className="cursor-pointer select-none transition min-w-[240px] wb-sticky-left"
-                      style={{ left: selectMode ? '2.5rem' : 0 }}
+                      className="cursor-pointer select-none transition wb-sticky-left"
+                      style={{ left: selectMode ? '2.5rem' : 0, width: COL_W.name }}
                       onClick={() => toggleSort('name')}
                     >
                       <span className="inline-flex items-center gap-1">
@@ -932,7 +954,8 @@ export function RequirementTable({
                       id === 'status' ? (
                         <th
                           key={id}
-                          className={`cursor-pointer select-none ${COL_WIDTH.status ?? ''}`}
+                          className="cursor-pointer select-none"
+                          style={{ width: COL_W.status }}
                           onClick={() => toggleSort('status')}
                         >
                           <span className="inline-flex items-center gap-1">
@@ -941,7 +964,7 @@ export function RequirementTable({
                           </span>
                         </th>
                       ) : (
-                        <th key={id} className={COL_WIDTH[id]}>
+                        <th key={id} style={{ width: COL_W[id] }}>
                           {id === 'projectBranch'
                             ? t('req.col.projectBranch')
                             : id === 'module'
@@ -950,7 +973,7 @@ export function RequirementTable({
                         </th>
                       ),
                     )}
-                    <th className="sticky right-0 z-10" style={{ textAlign: 'right', boxShadow: '-4px 0 8px -4px rgba(0,0,0,.06)' }}>
+                    <th className="sticky right-0 z-10" style={{ width: COL_W.action, textAlign: 'right', boxShadow: '-4px 0 8px -4px rgba(0,0,0,.06)' }}>
                       {t('req.col.actions')}
                     </th>
                   </tr>
@@ -992,10 +1015,7 @@ export function RequirementTable({
                           title={t('req.copy.nameHint')}
                         >
                           {copiedName === r.name ? `✓ ${t('req.copy.copied')}` : (
-                            <>
-                              {highlight(r.name, keyword)}
-                              <RequirementTypeBadge r={r} />
-                            </>
+                            <>{highlight(r.name, keyword)}</>
                           )}
                         </div>
                         {showRemark && r.remark && (
@@ -1003,14 +1023,14 @@ export function RequirementTable({
                             {highlight(r.remark, keyword)}
                           </div>
                         )}
-                        <TestDueBadge r={r} />
+                        <RequirementBadges r={r} />
                       </td>
                       {/* 中间列块：顺序与表头保持一致 */}
                       {columnBlockIds.map((id) => {
                         switch (id) {
                           case 'projectBranch':
                             return (
-                              <td key={id} className={COL_WIDTH.projectBranch}>
+                              <td key={id}>
                                 <ProjectBranchCell
                                   r={r}
                                   keyword={keyword}
@@ -1029,7 +1049,7 @@ export function RequirementTable({
                             )
                           case 'module':
                             return (
-                              <td key={id} className={COL_WIDTH.module}>
+                              <td key={id}>
                                 <ModuleLines
                                   r={r}
                                   keyword={keyword}
@@ -1065,6 +1085,7 @@ export function RequirementTable({
                           case 'time':
                             return (
                               <td key={id} style={{ whiteSpace: 'nowrap' }}>
+                                {/* 时间列固定 420px，5 个时间点一行放得下 */}
                                 <TimeCell r={r} fields={visibleFields} />
                               </td>
                             )
@@ -1574,7 +1595,6 @@ function RequirementCard({
         title={t('req.action.viewDetail')}
       >
         {highlight(r.name, keyword)}
-        <RequirementTypeBadge r={r} />
       </div>
       {showRemark && r.remark && (
         <div
@@ -1584,7 +1604,7 @@ function RequirementCard({
           {highlight(r.remark, keyword)}
         </div>
       )}
-      <TestDueBadge r={r} />
+      <RequirementBadges r={r} />
 
       {/* 字段块：顺序与桌面表格一致（「设置 → 列表列顺序」） */}
       {columnBlockIds.map((id) => {

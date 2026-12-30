@@ -8,8 +8,7 @@ export const reqZh = {
   'req.filter.moreStatus': '更多状态',
   'req.filter.more': '更多',
   'req.search.placeholder': '搜索名称 / 分支 / 模块 / 备注…',
-  'req.project.all': '全部项目',
-  'req.project.filterAria': '按项目筛选',
+  'req.search.clearAria': '清除搜索关键词',
   'req.sort.aria': '排序方式',
   'req.sort.createdDesc': '最新创建',
   'req.sort.createdAsc': '最早创建',
@@ -78,6 +77,7 @@ export const reqZh = {
 
   'req.test.today': '今日提测',
   'req.test.overdue': '提测超期 {n} 天',
+  'req.publish.today': '今日上线',
 
   /* ---- 表单 ---- */
   'req.form.editTitle': '编辑需求',
@@ -150,8 +150,7 @@ export const reqEn: Record<keyof typeof reqZh, string> = {
   'req.filter.moreStatus': 'More statuses',
   'req.filter.more': 'More',
   'req.search.placeholder': 'Search name / branch / module / notes…',
-  'req.project.all': 'All projects',
-  'req.project.filterAria': 'Filter by project',
+  'req.search.clearAria': 'Clear search keyword',
   'req.sort.aria': 'Sort by',
   'req.sort.createdDesc': 'Newest first',
   'req.sort.createdAsc': 'Oldest first',
@@ -220,6 +219,7 @@ export const reqEn: Record<keyof typeof reqZh, string> = {
 
   'req.test.today': 'QA today',
   'req.test.overdue': 'QA overdue {n}d',
+  'req.publish.today': 'Releases today',
 
   'req.form.editTitle': 'Edit requirement',
   'req.form.cloneTitle': 'Clone requirement',

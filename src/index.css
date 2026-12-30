@@ -1071,6 +1071,7 @@ html.dark .wb-eyebrow { color: var(--wb-accent); }
 
 /* ============ WbSelect 公共下拉（全站唯一下拉组件） ============ */
 .wb-select { position: relative; min-width: 0; }
+/* 表格内的状态下拉：固定宽度（输入框默认宽度会把状态列撑到 200px+，逼出横向滚动） */
 .wb-select-trigger {
   height: 32px; padding: 0 10px; width: 100%;
   border: 1px solid var(--wb-line-2); border-radius: 9px;
@@ -1223,6 +1224,18 @@ html.dark .wb-eyebrow { color: var(--wb-accent); }
 .wb-req-type.style { color: var(--wb-purple); background: color-mix(in srgb, var(--wb-purple) 12%, transparent); }
 .wb-req-type.bug { color: var(--wb-danger); background: var(--wb-danger-soft); }
 .wb-req-type.copy { color: var(--wb-success); background: var(--wb-success-soft); }
+/* 需求名下方徽标行：类型 / 今日提测 / 今日上线 合并成一行（宽度不够才整体换行），
+   统一成同一尺寸，避免「工单占一行、提测占一行」的错落感 */
+.wb-req-badges {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 6px; margin-top: 5px;
+}
+.wb-req-badges .wb-req-type,
+.wb-req-badges .wb-chip {
+  margin-left: 0; padding: 0 7px;
+  border-radius: 99px;
+  font-size: 10.5px; font-weight: 500; line-height: 17px; white-space: nowrap;
+}
 
 /* 状态色（NOVA 去饱和版，可替换回原语义色） */
 .st-pending { color: var(--wb-ink-2); background: var(--wb-surface-2); }
@@ -1257,15 +1270,18 @@ html.dark .st-done { color: #2dd4bf; }
 /* border-collapse: separate —— sticky 冻结列在 collapse 下边框不跟随单元格（横滚时行线会消失），
    本表只画横线、无竖线，separate + border-spacing: 0 观感与 collapse 一致 */
 .wb-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+/* 需求列表：固定列宽（各状态 tab 下每列宽度一致，不随内容长短变化） */
+.wb-table-fixed { table-layout: fixed; }
+.wb-table-fixed td .wb-select { width: 100%; max-width: 110px; }
 .wb-table th {
   text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .04em;
   color: var(--wb-ink-3); text-transform: uppercase;
-  padding: 11px 14px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--wb-line);
   background: var(--wb-surface-2);
   white-space: nowrap;
 }
-.wb-table td { padding: 11px 14px; border-bottom: 1px solid var(--wb-line); vertical-align: middle; }
+.wb-table td { padding: 11px 12px; border-bottom: 1px solid var(--wb-line); vertical-align: middle; }
 .wb-table tr:last-child td { border-bottom: none; }
 .wb-table tbody tr { transition: background .15s; }
 .wb-table tbody tr:hover { background: var(--wb-surface-2); }
@@ -1278,7 +1294,7 @@ html.dark .st-done { color: #2dd4bf; }
 }
 .wb-table th.wb-sticky-left { background: var(--wb-surface-2); }
 .wb-table tbody tr:hover > td.wb-sticky-left { background: var(--wb-surface-2); }
-.wb-req-name { font-weight: 600; color: var(--wb-ink); cursor: pointer; }
+.wb-req-name { font-weight: 600; color: var(--wb-ink); cursor: pointer; word-break: break-word; }
 .wb-req-name:hover { color: var(--wb-brand-500); }
 .wb-remark { font-size: 11.5px; color: var(--wb-ink-3); margin-top: 2px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-code {
@@ -1291,8 +1307,9 @@ html.dark .st-done { color: #2dd4bf; }
 .wb-code:hover { color: var(--wb-brand-500); }
 /* 分支名：整列已加宽，不再用 max-width 截断，允许换行完整展示 */
 .wb-code.branch { max-width: none; white-space: normal; word-break: break-all; }
-/* 模块 chip 降噪：amber 实底 → 透明底 + 细描边（行内最响的元素让位给需求名） */
-.wb-code.module { background: transparent; border: 1px solid var(--wb-line); color: var(--wb-ink-2); }
+/* 模块 chip 降噪：amber 实底 → 透明底 + 细描边（行内最响的元素让位给需求名）；
+   限宽 140px：完整文案在 title 里，避免这一列把整张表撑出横向滚动 */
+.wb-code.module { background: transparent; border: 1px solid var(--wb-line); color: var(--wb-ink-2); max-width: 100%; }
 html.dark .wb-code.module { color: var(--wb-ink-2); }
 .wb-code.module:hover { border-color: var(--wb-line-2); }
 /* 已上线项目：保留 success tint（设计稿 ⑤：published = success-soft 底） */
@@ -1319,7 +1336,11 @@ html.dark .wb-code.module.published { color: var(--wb-success); }
 /* 项目 / 分支 列（两行布局）：「项目: aaa、bbb、ccc(等N个)」+「分支: xxx」 */
 .wb-pb-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wb-pb-label { font-size: 12px; color: var(--wb-ink-3); font-weight: 500; flex-shrink: 0; }
-.wb-pb-value { font-size: 13px; color: var(--wb-ink-2); white-space: nowrap; flex-shrink: 0; }
+.wb-pb-value {
+  font-size: 13px; color: var(--wb-ink-2); white-space: nowrap;
+  /* 允许收缩并截断：项目名再长也不该把整列撑宽、逼出横向滚动（完整内容在 title 里） */
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
 .wb-pb-overflow {
   display: inline-block; font-size: 11.5px;
   color: var(--wb-accent-600); padding: 0; margin: 0;
@@ -1336,9 +1357,9 @@ html.dark .wb-pb-overflow { color: var(--wb-accent); }
   white-space: nowrap;
 }
 .wb-time-tag.hot { background: var(--wb-danger-soft); color: var(--wb-danger); font-weight: 600; }
-.wb-row-actions { display: flex; justify-content: flex-end; gap: 2px; }
+.wb-row-actions { display: flex; justify-content: flex-end; gap: 0; }
 .wb-icon-sm {
-  width: 28px; height: 28px; border: none; background: transparent;
+  width: 26px; height: 26px; border: none; background: transparent;
   border-radius: 7px; color: var(--wb-ink-3);
   display: inline-flex; align-items: center; justify-content: center;
   transition: background .15s, color .15s;
@@ -1387,6 +1408,26 @@ html.dark .wb-pb-overflow { color: var(--wb-accent); }
 
 /* 筛选条：纵向两行（行1 = 状态 pills + 搜索；行2 = 项目下拉 + 批量 + 共N条/清除筛选） */
 .wb-filter-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+/* 单行工具栏：pills 弹性伸缩，其余控件按序排；放不下时整行换行，不留「只有两个控件的第二行」 */
+.wb-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* pills 恒定一行：放不下时内部横向滚动，不允许被压成两行（两行会在右侧留一大块空白）。
+   窄屏让 pills 独占一行、其余控件整体落到第二行（避免出现「第二行只有一个搜索框」）；
+   宽屏（≥1400px）才把全部控件收进同一行。 */
+.wb-filter-row > .wb-pills { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+@media (min-width: 1400px) {
+  .wb-filter-row > .wb-pills { flex: 1 1 380px; }
+}
+.wb-filter-row > .wb-pills::-webkit-scrollbar { display: none; }
+.wb-filter-row > .wb-pills > .wb-pill { flex-shrink: 0; }
+/* 搜索框：允许收缩到 150px，尽量留在同一行而不是被挤到下一行 */
+.wb-filter-row > .wb-search { flex: 0 1 240px; min-width: 150px; }
+.wb-filter-meta { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+/* 「清除筛选」降噪成文字按钮：工具栏里少一个框 */
+.wb-filter-meta .wb-btn-ghost {
+  height: 26px; padding: 0 4px;
+  border-color: transparent; background: transparent; color: var(--wb-brand-400);
+}
+.wb-filter-meta .wb-btn-ghost:hover { background: transparent; color: var(--wb-brand-500); text-decoration: underline; }
 .wb-pills {
   display: flex; gap: 2px; flex-wrap: wrap;
   background: var(--wb-surface);
@@ -1420,6 +1461,15 @@ html.dark .wb-pill.active { background: var(--wb-brand-500); }
   border: 1px solid var(--wb-line-2); border-radius: 5px;
   padding: 1px 5px; background: var(--wb-surface-2);
 }
+/* 搜索框内清除按钮：有关键词时顶替 / 快捷键提示的位置 */
+.wb-search-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; border: none; border-radius: 6px;
+  background: transparent; color: var(--wb-ink-3);
+  font-size: 11px; line-height: 1; padding: 0; cursor: pointer;
+  transition: color .15s, background .15s;
+}
+.wb-search-clear:hover { color: var(--wb-ink); background: var(--wb-surface-2); }
 
 /* AI 面板：只动 transform/opacity，关闭全屏 backdrop-filter 降低渲染开销 */
 .ai-panel-overlay { animation: wb-fade-in 200ms ease-out backwards; }
