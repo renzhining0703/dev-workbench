@@ -36,7 +36,7 @@ interface WbSelectProps {
 }
 
 /** 子序列模糊匹配：q 的字符按顺序出现在 label 中即命中（如「快福」命中「快手福利平台」） */
-function fuzzyMatch(label: string, q: string): boolean {
+export function fuzzyMatch(label: string, q: string): boolean {
   let i = 0
   for (const ch of label) {
     if (ch === q[i]) i++

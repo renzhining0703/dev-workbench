@@ -105,6 +105,8 @@ export interface ManualEntry {
   reqId?: string
   label: string
   hours: number
+  /** 用户手动改过时长：后续增删其他条目时不再自动平分（避免覆盖手填数字） */
+  fixed?: boolean
 }
 
 /** 周末/法定节假日加班日：半天=4h 额度 / 一天=8h 额度；entries 为加班事项（同手动条目） */

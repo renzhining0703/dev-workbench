@@ -2078,32 +2078,149 @@ html.dark .num-accent { color: var(--wb-accent); }
 .wb-ts-entry-hours input::-webkit-outer-spin-button,
 .wb-ts-entry-hours input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .wb-ts-entry-hours span { font-size: 11px; color: var(--wb-ink-3); }
-/* 手动模式条目编辑器：下拉 / 自由文本 / 删除按钮统一观感 */
-.wb-ts-entry-main input[type='text'] {
-  flex: 1; min-width: 0; max-width: 220px;
-  height: 32px;
-  font-size: 12px; padding: 0 10px;
-  border: 1px solid var(--wb-line-2); border-radius: 9px;
-  background: var(--wb-surface); color: var(--wb-ink);
+/* ============ 任务编辑器（可编辑行：描边 + 聚焦高亮，与只读条目区分开） ============ */
+.wb-ts-edit { margin-top: 12px; }
+.wb-ts-edit-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 12px; color: var(--wb-ink-2);
 }
-.wb-ts-entry-main input[type='text']:focus { outline: none; border-color: var(--wb-brand-500); box-shadow: 0 0 0 3px rgba(42,112,86,.13); }
-.wb-ts-entry-main input[type='text']::placeholder { color: var(--wb-ink-3); }
-.wb-ts-entry-hours button {
-  margin-left: 4px;
-  border: 1px solid var(--wb-line); border-radius: 8px;
-  background: transparent; color: var(--wb-ink-3);
-  cursor: pointer; padding: 3px 9px; font-size: 12px; line-height: 1;
+.wb-ts-edit-head .title { font-weight: 600; color: var(--wb-ink); }
+.wb-ts-quota { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wb-ts-quota .bar {
+  width: 88px; height: 6px; flex-shrink: 0;
+  border-radius: 999px; background: var(--wb-line); overflow: hidden;
 }
-.wb-ts-entry-hours button:hover { color: var(--wb-danger); border-color: var(--wb-danger); }
-/* 手动模式：添加条目按钮（居中高亮） */
-.wb-ts-add-wrap { display: flex; justify-content: center; margin-top: 12px; }
-.wb-ts-add-btn {
-  border: none; border-radius: 8px; cursor: pointer;
-  background: var(--wb-brand-600); color: #F6EFDF;
-  padding: 6px 20px; font-size: 12.5px; font-weight: 600;
-  transition: background .2s, transform var(--wb-dur-fast) var(--wb-ease-out);
+.wb-ts-quota .bar i {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--wb-warn);
+  transition: width var(--wb-dur) var(--wb-ease-out), background .2s;
 }
-.wb-ts-add-btn:hover { background: var(--wb-brand-500); }
+.wb-ts-quota .bar i.full { background: var(--wb-brand-500); }
+.wb-ts-quota .bar i.over { background: var(--wb-danger); }
+.wb-ts-quota b { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--wb-warn); }
+.wb-ts-quota b.full { color: var(--wb-brand-400); }
+.wb-ts-quota b.over { color: var(--wb-danger); }
+.wb-ts-quota .hint { font-size: 11px; color: var(--wb-ink-3); }
+.wb-ts-mini {
+  border: 1px solid var(--wb-line); border-radius: 7px;
+  background: transparent; color: var(--wb-ink-2);
+  font-size: 11px; padding: 2px 8px; cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.wb-ts-mini:hover { border-color: var(--wb-brand-500); color: var(--wb-brand-400); }
+/* 可编辑行：整行是唯一的「框」。常态只给浅底，聚焦时才描边 + 光晕，
+   内部的任务输入框与步进按钮一律去框，避免框套框 */
+.wb-ts-entry.is-edit {
+  background: var(--wb-surface-2);
+  border: 1px solid transparent;
+  padding: 5px 6px 5px 10px; gap: 8px;
+  --wb-row-py: 5px;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.wb-ts-entry.is-edit:focus-within {
+  background: var(--wb-surface);
+  border-color: var(--wb-brand-500);
+  box-shadow: 0 0 0 3px rgba(42,112,86,.13);
+}
+.wb-ts-entry.is-edit .wb-ts-entry-main { flex: 1; min-width: 0; flex-wrap: nowrap; }
+.wb-ts-entry.is-edit .wb-ts-entry-main > .wb-select { flex: 1; min-width: 0; }
+/* 行内任务输入框：去框去底，只留文字，交互反馈交给整行 */
+.wb-ts-entry.is-edit .wb-select-trigger {
+  height: 30px; padding: 0 6px;
+  background: transparent; border-color: transparent; border-radius: 8px;
+}
+.wb-ts-entry.is-edit .wb-select-trigger:hover { background: var(--wb-line); }
+.wb-ts-entry.is-edit .wb-select-trigger.open,
+.wb-ts-entry.is-edit .wb-select-trigger.has-val { border-color: transparent; }
+.wb-ts-entry.is-edit .wb-select-trigger.open { background: var(--wb-line); }
+.wb-ts-entry.is-edit .wb-ts-entry-hours { gap: 5px; }
+/* 时长胶囊：− 数值 ＋ 合成一个浅底小组件 */
+.wb-ts-hours-pill {
+  display: flex; align-items: center; gap: 2px;
+  padding: 2px; border-radius: 9px;
+  background: var(--wb-line);
+  transition: box-shadow .15s;
+}
+.wb-ts-hours-pill:focus-within { box-shadow: inset 0 0 0 1px var(--wb-brand-500); }
+.wb-ts-hours-pill.is-fixed input { color: var(--wb-brand-400); font-weight: 600; }
+.wb-ts-entry.is-edit .wb-ts-hours-pill input {
+  width: 40px; height: 26px; padding: 0 2px;
+  border: none; border-radius: 7px; background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.wb-ts-entry.is-edit .wb-ts-hours-pill input:focus { outline: none; background: var(--wb-surface); }
+.wb-ts-step {
+  width: 24px; height: 26px; flex-shrink: 0;
+  border: none; border-radius: 7px;
+  background: transparent; color: var(--wb-ink-2);
+  font-size: 13px; line-height: 1; padding: 0; cursor: pointer;
+  transition: color .15s, background .15s;
+}
+.wb-ts-step:hover:not(:disabled) { color: var(--wb-brand-400); background: var(--wb-surface); }
+.wb-ts-step:disabled { opacity: .3; cursor: not-allowed; }
+.wb-ts-del {
+  margin-left: 2px; width: 24px; height: 28px; flex-shrink: 0;
+  border: none; border-radius: 8px; background: transparent;
+  color: var(--wb-ink-3); font-size: 12px; line-height: 1; padding: 0; cursor: pointer;
+  opacity: .55; transition: opacity .15s, color .15s, background .15s;
+}
+.wb-ts-entry.is-edit:hover .wb-ts-del,
+.wb-ts-entry.is-edit:focus-within .wb-ts-del { opacity: 1; }
+.wb-ts-del:hover:not(:disabled) { color: var(--wb-danger); background: var(--wb-danger-soft); }
+@media (hover: none) { .wb-ts-del { opacity: 1; } }
+/* 添加按钮：品牌色虚线 + 浅底，整行宽度 —— 日常最高频的入口，给足面积 */
+.wb-ts-add-row {
+  width: 100%; margin-top: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px dashed var(--wb-brand-500); border-radius: 10px;
+  background: rgba(53,131,106,.08); color: var(--wb-brand-400);
+  padding: 8px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.wb-ts-add-row:hover { border-style: solid; background: rgba(53,131,106,.16); }
+.wb-ts-add-row .plus { font-size: 14px; line-height: 1; }
+.wb-ts-add-row kbd {
+  font-family: inherit; font-size: 10px; font-weight: 500; color: var(--wb-ink-3);
+  border: 1px solid var(--wb-line-2); border-radius: 5px; padding: 1px 5px;
+  background: var(--wb-surface);
+}
+/* 快速添加：恒定一行 —— 胶囊可压缩并截断，窄屏放不下时横向滚动（不换行、不占两行） */
+.wb-ts-recent {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 10px;
+  flex-wrap: nowrap; overflow-x: auto;
+  scrollbar-width: none;
+}
+.wb-ts-recent::-webkit-scrollbar { display: none; }
+.wb-ts-recent .lbl { font-size: 11px; color: var(--wb-ink-3); flex-shrink: 0; }
+.wb-ts-chip {
+  flex: 0 1 auto; min-width: 130px; max-width: 220px;
+  border: 1px solid var(--wb-line); border-radius: 999px;
+  background: var(--wb-surface-2); color: var(--wb-ink-2);
+  font-size: 11.5px; padding: 3px 10px; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: border-color .15s, color .15s;
+}
+.wb-ts-chip:hover { border-color: var(--wb-brand-500); color: var(--wb-brand-400); }
+/* 任务输入框：纯文本条目用「自」标记与关联需求区分 */
+.wb-select-trigger .tagx {
+  flex-shrink: 0; font-size: 10px; line-height: 1; padding: 2px 4px;
+  border-radius: 4px; background: var(--wb-line); color: var(--wb-ink-3);
+}
+.wb-select-item.wb-select-custom { color: var(--wb-brand-400); }
+.wb-select-item.wb-select-custom .name { font-weight: 600; }
+.wb-select-foot {
+  margin-top: 2px; padding: 5px 10px 3px;
+  border-top: 1px solid var(--wb-line);
+  font-size: 10.5px; color: var(--wb-ink-3);
+}
+/* 窄屏：任务输入框独占一行，时长步进换到下一行右对齐 */
+@media (max-width: 520px) {
+  .wb-ts-entry.is-edit { flex-wrap: wrap; }
+  .wb-ts-entry.is-edit .wb-ts-entry-main { flex: 1 1 100%; }
+  .wb-ts-entry.is-edit .wb-ts-entry-hours { margin-left: auto; }
+  .wb-ts-quota .bar { width: 56px; }
+}
 /* 自动推导开关：明细卡内休假标记下方，switch 样式 */
 .wb-ts-derive-row {
   margin-top: 10px; display: flex; align-items: center; gap: 8px;
@@ -2111,6 +2228,25 @@ html.dark .num-accent { color: var(--wb-accent); }
 }
 .wb-ts-derive-row .lbl { font-weight: 600; color: var(--wb-ink); }
 .wb-ts-derive-row .hint { font-size: 11px; color: var(--wb-ink-3); }
+/* 低频设置（自动推导 / 每日提醒）：默认折叠成一个齿轮按钮，说明文字只在展开时出现 */
+.wb-ts-settings-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--wb-line); border-radius: 8px;
+  background: transparent; color: var(--wb-ink-3);
+  font-size: 12px; padding: 4px 9px; cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.wb-ts-settings-btn:hover { color: var(--wb-ink); border-color: var(--wb-line-2); }
+.wb-ts-settings-btn.on { color: var(--wb-ink); border-color: var(--wb-brand-500); background: rgba(53,131,106,.08); }
+.wb-ts-settings-btn .dot {
+  width: 5px; height: 5px; border-radius: 999px;
+  background: var(--wb-warn); display: inline-block;
+}
+.wb-ts-settings-panel {
+  margin-top: 10px; padding: 2px 12px 10px;
+  border: 1px solid var(--wb-line); border-radius: 10px;
+  background: var(--wb-surface-2);
+}
 .wb-switch:disabled { opacity: .5; cursor: not-allowed; }
 .wb-switch {
   position: relative; width: 36px; height: 20px; flex-shrink: 0;
@@ -2468,8 +2604,8 @@ html.wb-theme-switching .wb-time-tag {
 .wb-ts-table td[class*='heat'] { transition: background-color .25s var(--wb-ease-std); }
 /* 合计达标 / 复制成功：轻弹（复用 wb-pop keyframes；.wb-ts-item-copied 的 animation 已在原规则就地补） */
 .wb-bump { display: inline-block; transform-origin: center; animation: wb-pop 360ms var(--wb-ease-spring); }
-/* 「添加一条」按钮按压反馈 */
-.wb-ts-add-btn:active { transform: scale(.96); }
+/* 「添加任务」行按压反馈 */
+.wb-ts-add-row:active { transform: scale(.99); }
 
 /* ---------- 减少动态效果兜底 ---------- */
 @media (prefers-reduced-motion: reduce) {

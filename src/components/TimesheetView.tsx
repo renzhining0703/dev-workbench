@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   addDays,
   endOfMonth,
@@ -43,6 +43,31 @@ import { WbSelect, type WbSelectOption } from './WbSelect'
 import { codeSelectOptions } from '../lib/timesheetCodes'
 import { CodeManagerModal } from './CodeManagerModal'
 import { Segmented } from './Segmented'
+import { EntryEditor } from './EntryEditor'
+import type { RecentTask } from './TaskField'
+
+/** 有效条目：关联了需求或填了事项名（空占位行不参与均分） */
+function isValidEntry(m: ManualEntry): boolean {
+  return !!m.reqId || m.label.trim() !== ''
+}
+
+/**
+ * 增删条目后重算时长：手动改过的行（fixed）保持原样，
+ * 其余行平分「额度 − 已锁定时长」，保证当天合计仍等于额度。
+ * 新加的空占位行也参与平分，所以「8h 再加一条」会变成各 4h。
+ */
+function rebalanceEntries(list: ManualEntry[], cap: number): ManualEntry[] {
+  const locked = list.filter((m) => m.fixed).reduce((s, m) => s + m.hours, 0)
+  const even = splitHours(list.filter((m) => !m.fixed).length, Math.max(0, cap - locked))
+  let i = 0
+  return list.map((m) => (m.fixed ? m : { ...m, hours: even[i++] ?? 0 }))
+}
+
+/** 全部行按额度等分并解除锁定（用户主动点「均分」才动） */
+function evenSplitEntries(list: ManualEntry[], cap: number): ManualEntry[] {
+  const even = splitHours(list.length, cap)
+  return list.map((m, i) => ({ ...m, hours: even[i] ?? 0, fixed: false }))
+}
 
 const SOURCE_META: Record<string, { labelKey: 'src.todo' | 'src.range' | 'src.manual' | 'src.rest' | 'src.overtime'; color: string }> = {
   todo: { labelKey: 'src.todo', color: 'var(--wb-success)' },
@@ -80,6 +105,8 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   const [copiedFull, setCopiedFull] = useState(false)
   const [copiedRow, setCopiedRow] = useState<string | null>(null)
   const [codeMgrOpen, setCodeMgrOpen] = useState(false)
+  /** 低频设置面板（自动推导 / 每日提醒）：默认收起，不占日常录入的视觉空间 */
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [calAnim, setCalAnim] = useState(false)
   // 每日提醒开关（存服务端，按账号；null = 尚未拿到）
   const [remindEnabled, setRemindEnabled] = useState<boolean | null>(null)
@@ -263,14 +290,11 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
     updateOverrides({ ...overrides, overtime: { ...overrides.overtime, [date]: { ...cur, entries: list } } })
   }
 
-  /** 添加加班事项：全部条目按当天加班额度（半天 4h / 一天 8h）平摊，用户可再改 */
-  const addOvertimeEntry = (date: string) => {
+  /** 追加一条加班事项：其余行自动平分额度（手动改过的行不动） */
+  const addOvertimeEntry = (date: string, entry: ManualEntry) => {
     const cur = overrides.overtime?.[date]
     if (!cur) return
-    const cap = cur.mode === 'half' ? 4 : 8
-    const list = [...cur.entries, { label: '', hours: cap }]
-    const even = splitHours(list.length, cap)
-    setOvertimeEntries(date, list.map((m, i) => ({ ...m, hours: even[i] })))
+    setOvertimeEntries(date, rebalanceEntries([...cur.entries, entry], cur.mode === 'half' ? 4 : 8))
   }
 
   /** 修改第 idx 条加班事项 */
@@ -278,39 +302,51 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
     const cur = overrides.overtime?.[date]
     if (!cur || !cur.entries[idx]) return
     const list = [...cur.entries]
-    list[idx] = { ...list[idx], ...patch }
+    // 用户动了时长 → 锁定这一行，后续增删其他条目不再改它
+    list[idx] = { ...list[idx], ...patch, ...(patch.hours !== undefined ? { fixed: true } : {}) }
     setOvertimeEntries(date, list)
   }
 
-  /** 删除第 idx 条加班事项：剩余条目按额度等比补足 */
+  /** 删除第 idx 条加班事项：其余行自动补满额度（手动改过的行不动） */
   const removeOvertimeEntry = (date: string, idx: number) => {
     const cur = overrides.overtime?.[date]
     if (!cur) return
-    const cap = cur.mode === 'half' ? 4 : 8
-    setOvertimeEntries(date, scaleManualEntries(cur.entries.filter((_, i) => i !== idx), cap))
+    const rest = cur.entries.filter((_, i) => i !== idx)
+    setOvertimeEntries(date, rebalanceEntries(rest, cur.mode === 'half' ? 4 : 8))
   }
 
-  /** 添加一条手动条目：全部条目按当日额度平摊（半休 4h / 正常 8h，0.5h 粒度尾差给最后一条），用户可再改 */
-  const addManualEntry = (date: string) => {
+  /** 加班事项按额度等分（用户主动点「均分」才动） */
+  const evenSplitOvertime = (date: string) => {
+    const cur = overrides.overtime?.[date]
+    if (!cur) return
+    setOvertimeEntries(date, evenSplitEntries(cur.entries, cur.mode === 'half' ? 4 : 8))
+  }
+
+  /** 追加一条手动条目：其余行自动平分额度（手动改过的行不动） */
+  const addManualEntry = (date: string, entry: ManualEntry) => {
     const cap = overrides.vacationHalf[date] ? 4 : 8
-    const list = [...(overrides.manualEntries?.[date] ?? []), { label: '', hours: cap }]
-    const even = splitHours(list.length, cap)
-    setManualEntries(date, list.map((m, i) => ({ ...m, hours: even[i] })))
+    setManualEntries(date, rebalanceEntries([...(overrides.manualEntries?.[date] ?? []), entry], cap))
+  }
+
+  /** 手动条目按当日额度等分（半休 4h / 正常 8h） */
+  const evenSplitManual = (date: string) => {
+    const cap = overrides.vacationHalf[date] ? 4 : 8
+    setManualEntries(date, evenSplitEntries(overrides.manualEntries?.[date] ?? [], cap))
   }
 
   /** 修改某天第 idx 条手动条目 */
   const updateManualEntry = (date: string, idx: number, patch: Partial<ManualEntry>) => {
     const list = [...(overrides.manualEntries?.[date] ?? [])]
     if (!list[idx]) return
-    list[idx] = { ...list[idx], ...patch }
+    // 用户动了时长 → 锁定这一行，后续增删其他条目不再改它
+    list[idx] = { ...list[idx], ...patch, ...(patch.hours !== undefined ? { fixed: true } : {}) }
     setManualEntries(date, list)
   }
 
-  /** 删除某天第 idx 条手动条目：剩余条目按当日额度等比补足（半休 4h / 正常 8h），保留用户自定义比例 */
+  /** 删除某天第 idx 条手动条目：其余行自动补满额度（手动改过的行不动） */
   const removeManualEntry = (date: string, idx: number) => {
     const rest = (overrides.manualEntries?.[date] ?? []).filter((_, i) => i !== idx)
-    const cap = overrides.vacationHalf[date] ? 4 : 8
-    setManualEntries(date, scaleManualEntries(rest, cap))
+    setManualEntries(date, rebalanceEntries(rest, overrides.vacationHalf[date] ? 4 : 8))
   }
 
   /** 切换当前月的自动推导开关（关 = 该月手动模式；其他月不受影响） */
@@ -430,6 +466,65 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
   // 手动条目日额度：休假 0 / 半休 4h / 正常 8h
   const quota =
     overrides.vacation[selected] ? 0 : overrides.vacationHalf[selected] ? 4 : 8
+
+  // 当天是否已有手动条目（有则当天以手动为准，编辑器常驻）
+  const manualList = overrides.manualEntries?.[selected] ?? []
+  const dayHasManual = !isOffDay && manualList.length > 0
+  // 编辑器出现条件：非休息日、未休全天，且（本月手动模式 或 当天已有手动条目）
+  const showEditor = !isOffDay && !overrides.vacation[selected] && (!autoDerive || dayHasManual)
+
+  /** 「最近使用」：上月 + 本月手动/加班条目，按日期倒序去重取前 6（高频重复任务一键补一条） */
+  const recentTasks: RecentTask[] = useMemo(() => {
+    const prev = prevMonth(cursor.year, cursor.month)
+    const prevKey = `${prev.year}-${String(prev.month).padStart(2, '0')}`
+    const collect = (ov: TimesheetOverrides) => {
+      const out: { reqId?: string; label: string; at: string }[] = []
+      for (const [date, list] of Object.entries(ov.manualEntries ?? {}))
+        for (const m of list) if (isValidEntry(m)) out.push({ reqId: m.reqId, label: m.label, at: date })
+      for (const [date, od] of Object.entries(ov.overtime ?? {}))
+        for (const m of od.entries) if (isValidEntry(m)) out.push({ reqId: m.reqId, label: m.label, at: date })
+      return out
+    }
+    const all = [...collect(loadOverrides(prevKey)), ...collect(overrides)].sort((a, b) => b.at.localeCompare(a.at))
+    const seen = new Set<string>()
+    const res: RecentTask[] = []
+    for (const x of all) {
+      const key = x.reqId ?? `l:${x.label}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      // 需求已删/不可见时退回纯文本，避免挂了无效 reqId
+      const req = x.reqId ? requirements.find((r) => r.id === x.reqId && !r.deletedAt) : undefined
+      res.push({ reqId: req ? x.reqId : undefined, label: req ? req.name : x.label })
+      if (res.length >= 6) break
+    }
+    return res
+  }, [cursor, overrides, requirements])
+
+  /**
+   * 自动推导日点「添加任务」：把当天推导结果原样转成可编辑条目，再补一条空行。
+   * 不丢已有推导，也不再要求先关掉整月的自动推导开关。
+   */
+  const startManualDay = (date: string) => {
+    const seeded = (sheetByDate.get(date)?.entries ?? [])
+      .filter((e) => e.source !== 'rest')
+      .map((e) => ({ reqId: e.reqId, label: e.label, hours: e.hours }))
+    const cap = overrides.vacationHalf[date] ? 4 : 8
+    setManualEntries(date, rebalanceEntries([...seeded, { label: '', hours: 0 }], cap))
+  }
+
+  /** 自动推导日的「添加任务」入口：点了之后当天转为手动录入（已有推导结果原样带进编辑器） */
+  const addTaskButton =
+    !isOffDay && !overrides.vacation[selected] ? (
+      <button
+        type="button"
+        className="wb-ts-add-row"
+        onClick={() => startManualDay(selected)}
+        title={t('ts.entry.convertHint')}
+      >
+        <span className="plus">＋</span>
+        {t('ts.entry.addTask')}
+      </button>
+    ) : null
 
   return (
     <div className="space-y-[18px]">
@@ -559,81 +654,97 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
               </span>
             </b>
           </div>
-          <Segmented className="wb-ts-vac-seg" role="group" aria-label={isOffDay ? t('ts.ot.groupAria') : t('ts.vac.groupAria')}>
-            {(isOffDay
-              ? ([
-                  ['half', t('ts.ot.half')],
-                  ['full', t('ts.ot.full')],
-                ] as const)
-              : ([
-                  ['none', t('ts.vac.none')],
-                  ['half', t('ts.vac.half')],
-                  ['full', t('ts.vac.full')],
-                ] as const)
-            ).map(([mode, label]) => {
-              // 周末为两态 toggle：再次点击已选中的按钮 = 取消加班
-              const active = isOffDay
-                ? overtime?.mode === mode
-                : mode === 'full'
-                  ? !!overrides.vacation[selected]
-                  : mode === 'half'
-                    ? !!overrides.vacationHalf[selected]
-                    : !overrides.vacation[selected] && !overrides.vacationHalf[selected]
-              return (
-                <button
-                  key={mode}
-                  className={active ? 'active' : ''}
-                  title={isOffDay && active ? t('ts.ot.toggleOffHint') : undefined}
-                  onClick={() => (isOffDay ? setOvertime(selected, active ? 'none' : mode) : setVacation(selected, mode))}
-                >
-                  {label}
-                </button>
-              )
-            })}
-          </Segmented>
+          <div className="flex items-center gap-2">
+            {/* 低频设置（自动推导 / 每日提醒）收进折叠面板：默认不占位，说明只在展开时出现 */}
+            <button
+              type="button"
+              className={`wb-ts-settings-btn ${settingsOpen ? 'on' : ''}`}
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((v) => !v)}
+            >
+              ⚙ {t('ts.settings.title')}
+              {!autoDerive && <i className="dot" title={t('ts.autoDerive.off')} />}
+            </button>
+            <Segmented className="wb-ts-vac-seg" role="group" aria-label={isOffDay ? t('ts.ot.groupAria') : t('ts.vac.groupAria')}>
+              {(isOffDay
+                ? ([
+                    ['half', t('ts.ot.half')],
+                    ['full', t('ts.ot.full')],
+                  ] as const)
+                : ([
+                    ['none', t('ts.vac.none')],
+                    ['half', t('ts.vac.half')],
+                    ['full', t('ts.vac.full')],
+                  ] as const)
+              ).map(([mode, label]) => {
+                // 周末为两态 toggle：再次点击已选中的按钮 = 取消加班
+                const active = isOffDay
+                  ? overtime?.mode === mode
+                  : mode === 'full'
+                    ? !!overrides.vacation[selected]
+                    : mode === 'half'
+                      ? !!overrides.vacationHalf[selected]
+                      : !overrides.vacation[selected] && !overrides.vacationHalf[selected]
+                return (
+                  <button
+                    key={mode}
+                    className={active ? 'active' : ''}
+                    title={isOffDay && active ? t('ts.ot.toggleOffHint') : undefined}
+                    onClick={() => (isOffDay ? setOvertime(selected, active ? 'none' : mode) : setVacation(selected, mode))}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </Segmented>
+          </div>
         </div>
 
-        {/* 自动推导开关：休假标记下方，switch 样式 */}
-        <div className="wb-ts-derive-row">
-          <span className="lbl">{t('ts.autoDerive.label')}</span>
-          <button
-            className={`wb-switch ${autoDerive ? 'on' : ''}`}
-            role="switch"
-            aria-checked={autoDerive}
-            aria-label={t('ts.autoDerive.aria')}
-            onClick={toggleAutoDerive}
-          >
-            <span className="knob" />
-          </button>
-          <span className="hint">{autoDerive ? t('ts.autoDerive.on') : t('ts.autoDerive.off')}</span>
-        </div>
+        {settingsOpen && (
+          <div className="wb-ts-settings-panel">
+            {/* 自动推导开关（按月）：关 = 本月每天手动录入 */}
+            <div className="wb-ts-derive-row">
+              <span className="lbl">{t('ts.autoDerive.label')}</span>
+              <button
+                className={`wb-switch ${autoDerive ? 'on' : ''}`}
+                role="switch"
+                aria-checked={autoDerive}
+                aria-label={t('ts.autoDerive.aria')}
+                onClick={toggleAutoDerive}
+              >
+                <span className="knob" />
+              </button>
+              <span className="hint">{autoDerive ? t('ts.autoDerive.on') : t('ts.autoDerive.off')}</span>
+            </div>
 
-        {/* 每日提醒开关：17:30 还没录当天工时 → 台小二企微私聊提醒（自愿开通，存服务端） */}
-        <div className="wb-ts-derive-row">
-          <span className="lbl">{t('ts.remind.label')}</span>
-          <button
-            className={`wb-switch ${remindEnabled === true ? 'on' : ''}`}
-            role="switch"
-            aria-checked={remindEnabled === true}
-            aria-label={t('ts.remind.aria')}
-            disabled={!token || remindEnabled === null}
-            onClick={toggleRemind}
-          >
-            <span className="knob" />
-          </button>
-          <span className="hint">
-            {!token
-              ? t('ts.remind.needLogin')
-              : remindEnabled === null
-                ? t('ts.remind.loading')
-                : remindEnabled
-                  ? t('ts.remind.on')
-                  : t('ts.remind.off')}
-          </span>
-        </div>
+            {/* 每日提醒开关：17:30 还没录当天工时 → 台小二企微私聊提醒（自愿开通，存服务端） */}
+            <div className="wb-ts-derive-row">
+              <span className="lbl">{t('ts.remind.label')}</span>
+              <button
+                className={`wb-switch ${remindEnabled === true ? 'on' : ''}`}
+                role="switch"
+                aria-checked={remindEnabled === true}
+                aria-label={t('ts.remind.aria')}
+                disabled={!token || remindEnabled === null}
+                onClick={toggleRemind}
+              >
+                <span className="knob" />
+              </button>
+              <span className="hint">
+                {!token
+                  ? t('ts.remind.needLogin')
+                  : remindEnabled === null
+                    ? t('ts.remind.loading')
+                    : remindEnabled
+                      ? t('ts.remind.on')
+                      : t('ts.remind.off')}
+              </span>
+            </div>
+          </div>
+        )}
 
-        {/* 归属需求手动指定（自动模式下可选；指定后当天工时全归该需求。手动模式改用下方条目编辑器） */}
-        {autoDerive && selectedSheet && (selectedSheet.dayType === 'workday' || selectedSheet.dayType === 'makeup') && !overrides.vacation[selected] && (
+        {/* 归属需求手动指定（自动模式下可选；指定后当天工时全归该需求。当天已有手动条目时它不生效，隐藏避免误导） */}
+        {autoDerive && !dayHasManual && selectedSheet && (selectedSheet.dayType === 'workday' || selectedSheet.dayType === 'makeup') && !overrides.vacation[selected] && (
           <div className="wb-ts-attr-row">
             <span>{t('ts.attr.label')}</span>
             <div style={{ flex: 1, minWidth: 0, maxWidth: 340 }}>
@@ -649,19 +760,19 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
           </div>
         )}
 
-        {/* 手动模式条目编辑器（仅工作日）：一天可加多条，各带时长，可关联需求或填自由文本 */}
-        {!autoDerive && !isOffDay && !overrides.vacation[selected] &&
+        {/* 任务编辑器（仅工作日）：一天可加多条，各带时长；每条一个输入框，选需求或自己输入二合一 */}
+        {showEditor &&
           <EntryEditor
             title={t('ts.entry.title')}
-            emptyText={t('ts.entry.empty')}
-            list={overrides.manualEntries?.[selected] ?? []}
+            list={manualList}
             cap={quota}
             addLabel={t('ts.entry.add')}
-            onAdd={() => addManualEntry(selected)}
+            onAdd={(entry) => addManualEntry(selected, entry)}
             onUpdate={(i, patch) => updateManualEntry(selected, i, patch)}
             onRemove={(i) => removeManualEntry(selected, i)}
+            onEvenSplit={() => evenSplitManual(selected)}
             reqOptions={reqOptions}
-            requirements={requirements}
+            recent={recentTasks}
             t={t}
           />}
 
@@ -669,15 +780,15 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
         {isOffDay && overtime &&
           <EntryEditor
             title={t('ts.ot.title')}
-            emptyText={t('ts.ot.empty')}
             list={overtime.entries}
             cap={overtime.mode === 'half' ? 4 : 8}
             addLabel={t('ts.ot.add')}
-            onAdd={() => addOvertimeEntry(selected)}
+            onAdd={(entry) => addOvertimeEntry(selected, entry)}
             onUpdate={(i, patch) => updateOvertimeEntry(selected, i, patch)}
             onRemove={(i) => removeOvertimeEntry(selected, i)}
+            onEvenSplit={() => evenSplitOvertime(selected)}
             reqOptions={reqOptions}
-            requirements={requirements}
+            recent={recentTasks}
             t={t}
           />}
 
@@ -690,7 +801,8 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
           </p>
         )}
 
-        {isOffDay && overtime ? null : !autoDerive ? (
+        {isOffDay && overtime ? null : showEditor ? (
+          // 编辑器已在上方：这里只补展示休假条目（半休 4h）
           restEntries.length > 0 ? (
             <ul className="wb-ts-entries">
               {restEntries.map((e, i) => (
@@ -706,44 +818,48 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
                 </li>
               ))}
             </ul>
-          ) : !selectedSheet || selectedSheet.entries.length === 0 ? (
-            <p className="wb-todo-empty">
-              {isOffDay ? t('ts.weekend') : t('ts.empty.manual')}
-              {isOffDay && selectedSheet?.holidayName ? `（${selectedSheet.holidayName}）` : ''}
-            </p>
           ) : null
         ) : isOffDay && !overrides.vacation[selected] && !overrides.vacationHalf[selected] ? (
           <p className="wb-todo-empty">
             {t('ts.weekend')}{selectedSheet?.holidayName ? `（${selectedSheet.holidayName}）` : ''}
           </p>
         ) : selectedSheet && selectedSheet.entries.length > 0 ? (
-          <ul className="wb-ts-entries">
-            {selectedSheet.entries.map((e, i) => (
-              <li key={i} className="wb-ts-entry">
-                <div className="wb-ts-entry-main">
-                  <span className="label">{e.label}</span>
-                  {e.project && <span className="proj">{e.project}</span>}
-                  <span className="src" style={{ color: SOURCE_META[e.source]?.color }}>
-                    {SOURCE_META[e.source] ? t(SOURCE_META[e.source].labelKey) : e.source}
-                  </span>
-                </div>
-                <div className="wb-ts-entry-hours">
-                  <input
-                    type="number"
-                    min={0}
-                    max={24}
-                    step={0.5}
-                    value={e.hours}
-                    onChange={(ev) => setHours(selected, e.label, ev.target.value)}
-                    aria-label={t('ts.entryHoursAria', { label: e.label })}
-                  />
-                  <span>h</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="wb-ts-entries">
+              {selectedSheet.entries.map((e, i) => (
+                <li key={i} className="wb-ts-entry">
+                  <div className="wb-ts-entry-main">
+                    <span className="label">{e.label}</span>
+                    {e.project && <span className="proj">{e.project}</span>}
+                    <span className="src" style={{ color: SOURCE_META[e.source]?.color }}>
+                      {SOURCE_META[e.source] ? t(SOURCE_META[e.source].labelKey) : e.source}
+                    </span>
+                  </div>
+                  <div className="wb-ts-entry-hours">
+                    <input
+                      type="number"
+                      min={0}
+                      max={24}
+                      step={0.5}
+                      value={e.hours}
+                      onChange={(ev) => setHours(selected, e.label, ev.target.value)}
+                      aria-label={t('ts.entryHoursAria', { label: e.label })}
+                    />
+                    <span>h</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {addTaskButton}
+          </>
         ) : (
-          <p className="wb-todo-empty">{t('ts.empty.auto')}</p>
+          <>
+            <p className="wb-todo-empty">
+              {isOffDay ? t('ts.weekend') : t('ts.empty.auto')}
+              {isOffDay && selectedSheet?.holidayName ? `（${selectedSheet.holidayName}）` : ''}
+            </p>
+            {addTaskButton}
+          </>
         )}
         </div>
         {/* <p className="wb-ts-note">💡 休假、归属与时数微调仅保存在本机浏览器，不同步到服务器；智能推导提示只在页面显示，复制和导出的内容不含提示</p> */}
@@ -874,171 +990,6 @@ export function TimesheetView({ todos, requirements }: TimesheetViewProps) {
 
       {/* 自定义工时code 管理（汇总卡「管理 code」按钮打开） */}
       <CodeManagerModal open={codeMgrOpen} onClose={() => setCodeMgrOpen(false)} />
-    </div>
-  )
-}
-
-interface EntryEditorProps {
-  title: string
-  emptyText: string
-  list: ManualEntry[]
-  cap: number
-  addLabel: string
-  onAdd: () => void
-  onUpdate: (idx: number, patch: Partial<ManualEntry>) => void
-  onRemove: (idx: number) => void
-  reqOptions: WbSelectOption[]
-  requirements: Requirement[]
-  t: ReturnType<typeof useI18n>['t']
-}
-
-/** 条目编辑器（手动模式与周末加班共用）：每条可选关联需求或填自由文本 + 时长 + 删除；删除行带收起淡出 */
-function EntryEditor({
-  title,
-  emptyText,
-  list,
-  cap,
-  addLabel,
-  onAdd,
-  onUpdate,
-  onRemove,
-  reqOptions,
-  requirements,
-  t,
-}: EntryEditorProps) {
-  // 退出中的行：删除后数据立即移除，这行保留 260ms 播收起动画
-  const [ghosts, setGhosts] = useState<{ key: number; entry: ManualEntry; index: number }[]>([])
-  const timers = useRef<number[]>([])
-  useEffect(
-    () => () => {
-      timers.current.forEach((id) => window.clearTimeout(id))
-      timers.current = []
-    },
-    [],
-  )
-
-  const sum = list.reduce((s, m) => s + m.hours, 0) || 0
-  const isFull = sum >= cap && cap > 0
-
-  const handleRemove = (i: number) => {
-    const entry = list[i]
-    if (entry) {
-      const key = Date.now() + Math.random()
-      setGhosts((g) => [...g, { key, entry, index: i }])
-      const timer = window.setTimeout(() => {
-        timers.current = timers.current.filter((id) => id !== timer)
-        setGhosts((g) => g.filter((x) => x.key !== key))
-      }, 260)
-      timers.current.push(timer)
-    }
-    onRemove(i)
-  }
-
-  /** 行内容：正常行与退出中的 ghost 共用同一结构，保证高度一致、收起时后续行平滑上移 */
-  const renderEntry = (m: ManualEntry, i: number, ghost: boolean) => (
-    <>
-      <div className="wb-ts-entry-main" style={{ flex: 1, minWidth: 0, flexWrap: 'nowrap' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <WbSelect
-            value={m.reqId ?? ''}
-            options={reqOptions}
-            onChange={(v) => {
-              if (ghost) return
-              if (v) {
-                const r = requirements.find((x) => x.id === v)
-                onUpdate(i, { reqId: v, label: r?.name ?? '' })
-              } else {
-                // 清除/切回自由文本：清掉需求，label 待用户填写
-                onUpdate(i, { reqId: undefined, label: '' })
-              }
-            }}
-            placeholder={t('ts.entry.custom')}
-            clearable
-            ariaLabel={t('ts.entry.linkAria')}
-            disabled={ghost}
-          />
-        </div>
-        {!m.reqId && (
-          <input
-            type="text"
-            placeholder={t('ts.entry.labelPlaceholder')}
-            value={m.label}
-            onChange={(ev) => {
-              if (ghost) return
-              onUpdate(i, { label: ev.target.value })
-            }}
-            style={{ maxWidth: 180 }}
-            aria-label={t('ts.entry.labelAria')}
-            readOnly={ghost}
-          />
-        )}
-      </div>
-      <div className="wb-ts-entry-hours">
-        <input
-          type="number"
-          min={0}
-          max={24}
-          step={0.5}
-          value={m.hours}
-          onChange={(ev) => {
-            if (ghost) return
-            const num = Number(ev.target.value)
-            if (!Number.isNaN(num) && num >= 0) onUpdate(i, { hours: num })
-          }}
-          aria-label={t('ts.entry.hoursAria')}
-          readOnly={ghost}
-        />
-        <span>h</span>
-        <button
-          className="wb-btn-ghost"
-          style={{ padding: '2px 8px', fontSize: 12 }}
-          onClick={() => handleRemove(i)}
-          aria-label={t('ts.entry.removeAria')}
-          disabled={ghost}
-        >
-          ✕
-        </button>
-      </div>
-    </>
-  )
-
-  const slots = Array.from({ length: list.length + 1 }, (_, i) => i)
-
-  return (
-    <div className="wb-ts-attr-row" style={{ display: 'block' }}>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span>{title}</span>
-        {/* 今日合计：满额度变绿，不足 warn 色；达标瞬间轻弹 */}
-        <b
-          key={isFull ? 'full' : 'part'}
-          className={isFull ? 'wb-bump' : undefined}
-          style={{ fontSize: 12, color: isFull ? 'var(--wb-brand-400)' : 'var(--wb-warn)' }}
-        >
-          {t('ts.entry.total', { done: sum, cap })}
-        </b>
-      </div>
-      {list.length === 0 && ghosts.length === 0 ? (
-        <p className="wb-todo-empty" style={{ margin: 0 }}>{emptyText}</p>
-      ) : (
-        <ul className="wb-ts-entries">
-          {slots.map((i) => {
-            const ghostsAt = ghosts.filter((g) => Math.max(0, Math.min(g.index, list.length)) === i)
-            return (
-              <Fragment key={`slot-${i}`}>
-                {ghostsAt.map((g) => (
-                  <li key={`x-${g.key}`} className="wb-ts-entry wb-row-exit" aria-hidden="true">
-                    {renderEntry(g.entry, g.index, true)}
-                  </li>
-                ))}
-                {i < list.length && <li key={i} className="wb-ts-entry">{renderEntry(list[i], i, false)}</li>}
-              </Fragment>
-            )
-          })}
-        </ul>
-      )}
-      <div className="wb-ts-add-wrap">
-        <button className="wb-ts-add-btn" onClick={onAdd}>+ {addLabel}</button>
-      </div>
     </div>
   )
 }
